@@ -1,0 +1,122 @@
+# Reusable Python CI: install, audit, optional asset build, optional test
+# services, pytest, optional browser tests. Every step past pytest is opt-in,
+# so a small library and a full web app call the same file.
+#
+# Call it from a repo's .github/workflows/tests.yml:
+#
+#   jobs:
+#     test:
+#       uses: iasolb/dev-kit/.github/workflows/python-ci.yml@main
+#       with:
+#         requirements: requirements.txt requirements-dev.txt
+#
+# The check reports as "<caller job> / test", e.g. "test / test". A branch
+# protection rule that requires a check must name it that way.
+name: python-ci
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.12"
+      requirements:
+        description: Space-separated requirement files, installed in order
+        type: string
+        default: requirements.txt
+      cache-dependency-path:
+        description: Files whose hash keys the pip cache
+        type: string
+        default: requirements*.txt
+      audit-file:
+        description: Pinned file to pip-audit as written (no re-resolve). Empty skips the audit.
+        type: string
+        default: ""
+      node-version:
+        description: Empty skips Node entirely
+        type: string
+        default: ""
+      node-build-command:
+        type: string
+        default: npm ci --no-audit --no-fund
+      compose-file:
+        description: Docker compose file for test services (a database). Empty skips it.
+        type: string
+        default: ""
+      compose-project:
+        type: string
+        default: ci-test
+      setup-command:
+        description: Runs after services start, before pytest (e.g. wait for a database)
+        type: string
+        default: ""
+      pytest-args:
+        type: string
+        default: ""
+      browser-tests:
+        description: Install Playwright Chromium and run pytest -m browser
+        type: boolean
+        default: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+          cache: pip
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+      - name: Install dependencies
+        env:
+          REQS: ${{ inputs.requirements }}
+        run: |
+          python -m pip install --upgrade pip
+          args=""
+          for f in $REQS; do args="$args -r $f"; done
+          python -m pip install $args
+
+      # Audited as written (--no-deps --disable-pip): a re-resolve can fail for
+      # reasons that have nothing to do with security.
+      - name: Audit pinned packages for known vulnerabilities
+        if: inputs.audit-file != ''
+        run: |
+          python -m pip install pip-audit
+          pip-audit --no-deps --disable-pip -r "${{ inputs.audit-file }}"
+
+      - uses: actions/setup-node@v7
+        if: inputs.node-version != ''
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+
+      - name: Build front-end assets
+        if: inputs.node-version != ''
+        run: ${{ inputs.node-build-command }}
+
+      - name: Start test services
+        if: inputs.compose-file != ''
+        run: docker compose -f "${{ inputs.compose-file }}" -p "${{ inputs.compose-project }}" up -d --wait
+
+      - name: Prepare for tests
+        if: inputs.setup-command != ''
+        run: ${{ inputs.setup-command }}
+
+      - name: Run test suite
+        run: python -m pytest ${{ inputs.pytest-args }}
+
+      # A real browser is the only thing that tells "rendered" from "usable".
+      - name: Install browser
+        if: inputs.browser-tests
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run browser tests
+        if: inputs.browser-tests
+        run: python -m pytest -m browser
+
+      - name: Stop test services
+        if: always() && inputs.compose-file != ''
+        run: docker compose -f "${{ inputs.compose-file }}" -p "${{ inputs.compose-project }}" down

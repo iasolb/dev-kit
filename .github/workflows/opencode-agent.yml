@@ -1,0 +1,82 @@
+# Reusable opencode agent: a comment on an issue or pull request runs it on
+# GitHub's runner, and it answers with a branch and a pull request.
+# Docs: https://opencode.ai/docs/github/
+#
+# Two tiers, picked by the comment:
+#   /oc     small, mechanical, literal edits   (nano-model, pay per use)
+#   /oc-go  writing and judgement              (go-model, Go allowance)
+#
+# Only the repo OWNER's comments start it, so no visitor can spend the
+# allowance.
+#
+# Call it from a repo's .github/workflows/opencode.yml. The trigger stays in
+# the caller, and issue_comment always runs the DEFAULT branch's copy, so a
+# change here is live everywhere on merge:
+#
+#   on:
+#     issue_comment:
+#       types: [created]
+#     pull_request_review_comment:
+#       types: [created]
+#   jobs:
+#     agent:
+#       uses: iasolb/dev-kit/.github/workflows/opencode-agent.yml@main
+#       permissions:
+#         id-token: write
+#         contents: read
+#       secrets: inherit
+name: opencode-agent
+
+on:
+  workflow_call:
+    inputs:
+      nano-model:
+        type: string
+        default: opencode/gpt-5-nano
+      go-model:
+        type: string
+        default: opencode-go/gpt-6-luna
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+
+jobs:
+  nano:
+    if: |
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.comment.body, '/oc') &&
+      !contains(github.event.comment.body, '/oc-go')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        with:
+          model: ${{ inputs.nano-model }}
+
+  go:
+    if: |
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.comment.body, '/oc-go')
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        with:
+          model: ${{ inputs.go-model }}
