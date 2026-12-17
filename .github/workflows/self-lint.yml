@@ -1,0 +1,11 @@
+# dev-kit lints its own tools with the same workflow every project calls.
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    uses: ./.github/workflows/lint.yml

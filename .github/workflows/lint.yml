@@ -1,0 +1,55 @@
+# Reusable lint: ruff check and ruff format --check, with the project's own
+# ruff.toml (a copy of dev-kit's, written by tools/adopt.py).
+#
+# Call it from a repo's .github/workflows/lint.yml:
+#
+#   jobs:
+#     lint:
+#       uses: iasolb/dev-kit/.github/workflows/lint.yml@main
+#
+# The check reports as "lint / lint". A branch protection rule that requires
+# it must name it that way.
+name: lint
+
+on:
+  workflow_call:
+    inputs:
+      ruff-version:
+        description: Pinned so a ruff release never breaks every repo at once
+        type: string
+        default: "0.17.8"
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: python -m pip install "ruff==${{ inputs.ruff-version }}"
+
+      - name: Config is the shared one
+        run: |
+          if [ ! -f ruff.toml ]; then
+            echo "::error file=ruff.toml::no ruff.toml. Run dev-kit tools/adopt.py on this repo."
+            exit 1
+          fi
+          shared="$RUNNER_TEMP/ruff.toml"
+          if ! curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/ruff.toml -o "$shared"; then
+            echo "::warning file=ruff.toml::could not fetch dev-kit's ruff.toml, so drift was NOT checked."
+          elif ! cmp -s ruff.toml "$shared"; then
+            echo "::warning file=ruff.toml::differs from iasolb/dev-kit ruff.toml. Run dev-kit tools/adopt.py to re-sync."
+          fi
+
+      - name: Lint
+        run: ruff check --output-format=github .
+
+      - name: Format
+        run: ruff format --check .

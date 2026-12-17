@@ -1,21 +1,28 @@
 ﻿# dev-kit
 
-Editor and tooling configuration, and the GitHub workflows every project
-shares. One clone brings the whole setup onto a new machine.
+Editor and tooling configuration, and the GitHub workflows and lint settings
+every project shares. One clone brings the whole setup onto a new machine.
 
 ## Layout
 
 ```
 dev-kit/
+├── ruff.toml                      # THE lint + format settings, copied into every Python repo
+├── tools/
+│   ├── adopt.py                   # put a repo on the shared lint setup (or --check it)
+│   └── protect.py                 # protect a repo's default branch with the baseline
+├── dotfiles/.vscode/settings.json # ruff formats and fixes on save
+├── scripts/                       # small shell and PowerShell helpers
 ├── nvim/                          # submodule -> iasolb/nvim (Neovim config)
-├── StayinAlive.ps1
 └── .github/workflows/
+    ├── lint.yml                   # reusable: ruff check + ruff format --check
     ├── python-ci.yml              # reusable: install, audit, build, services, pytest, browser
     └── opencode-agent.yml         # reusable: /oc and /oc-go comments run the opencode agent
 ```
 
 ## Rules
 
+- **ruff is the only linter and formatter.** No black, no isort, no flake8.
 - Each editor or tool is a **submodule** pointing at its own repo.
 - **Shared workflows live here directly**, not in a submodule: GitHub only
   calls a reusable workflow from a repo's own `.github/workflows/`.
@@ -23,9 +30,52 @@ dev-kit/
   points here, so a fix lands everywhere at once.
 - Machine-specific overrides stay out of git.
 
+## Linting a repo
+
+```
+pip install ruff
+python tools/adopt.py <path-to-repo>
+```
+
+`adopt.py` copies `ruff.toml` in, writes the lint caller workflow, fixes and
+formats the code, and marks what it cannot fix with `# noqa` so the repo
+passes today and new code is held to the rules. `--check` reports without
+writing. `--pr` adopts on a `ruff-lint` branch, opens the pull request and
+turns on auto-merge. Changing a rule means editing `ruff.toml` here, then re-running
+`adopt.py` on each repo; until then the lint check warns that the copy drifted.
+
+Day to day: `ruff check --fix .` and `ruff format .`, or let the editor do it
+on save (`dotfiles/.vscode/settings.json`, needs the Ruff extension).
+
+## Protecting the default branch
+
+```
+python tools/protect.py iasolb/<repo> --checks "lint / lint" "test / test"
+```
+
+Pull request required, the named checks must pass, admins included, no
+force-push or deletion. `--direct-push` is for repos that tools push to
+directly (the memory bank, the public kits): it only blocks force-push and
+deletion.
+
 ## Using the shared workflows
 
-Tests, in a project's `.github/workflows/tests.yml`:
+Lint, in a project's `.github/workflows/lint.yml` (`adopt.py` writes it):
+
+```yaml
+name: Lint
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  lint:
+    uses: iasolb/dev-kit/.github/workflows/lint.yml@main
+```
+
+Reports as `lint / lint`.
+
+Tests, in `.github/workflows/tests.yml`:
 
 ```yaml
 name: Tests
@@ -41,8 +91,7 @@ jobs:
 ```
 
 Every input and its default is at the top of
-[`python-ci.yml`](.github/workflows/python-ci.yml). The check reports as
-`test / test`, so a branch protection rule must require that name.
+[`python-ci.yml`](.github/workflows/python-ci.yml). Reports as `test / test`.
 
 The opencode agent, in `.github/workflows/opencode.yml`: the caller is in the
 header of [`opencode-agent.yml`](.github/workflows/opencode-agent.yml). It
