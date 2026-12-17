@@ -54,7 +54,9 @@ python tools/protect.py iasolb/<repo> --checks "lint / lint" "test / test"
 ```
 
 Pull request required, the named checks must pass, admins included, no
-force-push or deletion. `--direct-push` is for repos that tools push to
+force-push or deletion. Each name must already have reported on the default
+branch (names differ: a matrix reports `test (3.12)`, not `test / test`), or
+the tool refuses and changes nothing. `--direct-push` is for repos that tools push to
 directly (the memory bank, the public kits): it only blocks force-push and
 deletion.
 
