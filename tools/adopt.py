@@ -128,10 +128,16 @@ def adopt(repo: Path) -> int:
     if not caller.exists():
         caller.parent.mkdir(parents=True, exist_ok=True)
         caller.write_text(CALLER.format(branch=default_branch(repo)), encoding="utf-8")
-    ruff(repo, "check", "--fix", "--quiet", "--exit-zero", ".")
+    ruff(repo, "check", "--fix", "--exit-zero", ".", show=False)
     ruff(repo, "format", "--quiet", ".")
-    ruff(repo, "check", "--add-noqa", "--quiet", ".")
-    ruff(repo, "format", "--quiet", ".")
+    # A noqa comment can push a line over the limit; formatting then reflows the
+    # statement and strands the comment on the wrong line. So mark, and if the
+    # marks broke formatting, format and mark again until both hold.
+    for _ in range(3):
+        ruff(repo, "check", "--add-noqa", ".", show=False)
+        if ruff(repo, "format", "--check", ".", show=False) == 0:
+            break
+        ruff(repo, "format", "--quiet", ".")
     added = noqa_count(repo) - before
     print(f"{repo.name}: {added} noqa comment(s) added for legacy violations")
     return check(repo)
