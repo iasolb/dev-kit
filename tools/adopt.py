@@ -128,7 +128,10 @@ def adopt(repo: Path) -> int:
     if not caller.exists():
         caller.parent.mkdir(parents=True, exist_ok=True)
         caller.write_text(CALLER.format(branch=default_branch(repo)), encoding="utf-8")
-    ruff(repo, "check", "--fix", "--exit-zero", ".", show=False)
+    # F401 is never auto-fixed: an import unused in its own module is often a
+    # re-export another module imports from there (EdgewaterDB, 2026-12-17:
+    # removing one broke every integration test). It gets a noqa instead.
+    ruff(repo, "check", "--fix", "--unfixable", "F401", "--exit-zero", ".", show=False)
     ruff(repo, "format", "--quiet", ".")
     # A noqa comment can push a line over the limit; formatting then reflows the
     # statement and strands the comment on the wrong line. So mark, and if the
