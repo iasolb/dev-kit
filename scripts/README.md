@@ -1,0 +1,1 @@
+## Storage for terminal scripts [Linux, Linux Distros & Windows]
