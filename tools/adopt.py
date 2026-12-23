@@ -21,7 +21,11 @@ Adopting does, in order:
      own .gitattributes is kept, and --check reports only when there is none;
   7. writes .github/workflows/security-review.yml, a caller of dev-kit's
      security review, which comments once on every new pull request
-     (needs the OPENCODE_API_KEY repository secret).
+     (needs the OPENCODE_API_KEY repository secret);
+  8. writes .path-literals.toml, which opts the repo in to the hard-coded
+     path check, only when tools/path-literals.py finds no hits. A repo with
+     hits is left as it is and told how many; --check reports the missing
+     declaration.
 
 It ends by running the same two checks CI runs; the exit code is theirs.
 
@@ -61,6 +65,16 @@ KIT = Path(__file__).resolve().parent.parent
 SHARED_CONFIG = KIT / "ruff.toml"
 SHARED_ATTRIBUTES = KIT / "gitattributes"
 DEAD_SECTIONS = re.compile(r"^\[tool\.(ruff|black|isort)(\.[^\]]*)?\]\s*$")
+PATH_SCANNER = KIT / "tools" / "path-literals.py"
+DECLARATION = ".path-literals.toml"
+DECLARATION_TEXT = """\
+# Hard-coded home-folder paths fail this repo's lint (dev-kit
+# tools/path-literals.py). Declare a legitimate one below, with its
+# reason; logs and data files that record paths go under [skip].
+[skip]
+paths = []
+"""
+PATH_HITS = re.compile(r"(\d+) hard-coded path\(s\) found")
 
 CALLER = """\
 name: Lint
@@ -232,7 +246,41 @@ def noqa_count(repo: Path) -> int:
     )
 
 
-def check(repo: Path) -> int:
+def opt_in_path_check(repo: Path) -> int:
+    """Write the path-check declaration when the scan is clean.
+
+    Returns 0 when nothing failed (written, already present, or hits left
+    for the owner to declare), 2 when the scanner could not run.
+    """
+    declaration = repo / DECLARATION
+    if declaration.exists():
+        return 0
+    if not PATH_SCANNER.is_file():
+        print(f"{repo.name}: path check could not run: {PATH_SCANNER} missing")
+        return 2
+    scan = subprocess.run(
+        [sys.executable, str(PATH_SCANNER), "--root", str(repo)],
+        capture_output=True,
+        text=True,
+    )
+    if scan.returncode == 0:
+        declaration.write_text(DECLARATION_TEXT, encoding="utf-8")
+        print(f"{repo.name}: wrote {DECLARATION}")
+        return 0
+    if scan.returncode == 1:
+        found = PATH_HITS.search(scan.stdout)
+        count = found.group(1) if found else "some"
+        print(
+            f"{repo.name}: {count} hard-coded path(s), not opting in to the "
+            "path check; declare them first"
+        )
+        return 0
+    why = (scan.stderr.strip().splitlines() or [f"exit {scan.returncode}"])[0]
+    print(f"{repo.name}: path check could not run: {why}")
+    return 2
+
+
+def check(repo: Path, path_check: bool = True) -> int:
     problems = []
     config = repo / "ruff.toml"
     if not config.exists():
@@ -245,6 +293,10 @@ def check(repo: Path) -> int:
         problems.append("no .github/workflows/security-review.yml")
     if not (repo / ".gitattributes").exists():
         problems.append("no .gitattributes (adopt copies dev-kit's gitattributes)")
+    if path_check and not (repo / DECLARATION).exists():
+        problems.append(
+            "no .path-literals.toml (adopt writes it only where the path scan is clean)"
+        )
     if ruff(repo, "check", ".", show=False) != 0:
         problems.append("ruff check fails (run: ruff check .)")
     if ruff(repo, "format", "--check", ".", show=False) != 0:
@@ -274,6 +326,7 @@ def adopt(repo: Path) -> int:
     if not attributes.exists():
         shutil.copyfile(SHARED_ATTRIBUTES, attributes)
         print(f"{repo.name}: wrote .gitattributes from dev-kit")
+    path_status = opt_in_path_check(repo)
     # F401 is never auto-fixed: an import unused in its own module is often a
     # re-export another module imports from there (EdgewaterDB, 2026-12-17:
     # removing one broke every integration test). It gets a noqa instead.
@@ -289,7 +342,10 @@ def adopt(repo: Path) -> int:
         ruff(repo, "format", "--quiet", ".")
     added = noqa_count(repo) - before
     print(f"{repo.name}: {added} noqa comment(s) added for legacy violations")
-    return check(repo)
+    # The path declaration is not a lint failure: a repo with hits keeps its
+    # lint green and is reported only by --check.
+    clean = check(repo, path_check=False)
+    return 1 if clean or path_status else 0
 
 
 PR_BRANCH = "ruff-lint"
@@ -586,8 +642,18 @@ def resync_all() -> int:
         if "Canonical copy: iasolb/dev-kit" not in decoded:
             continue
         if local_sha and data.get("sha") == local_sha:
-            results.append((name, "in sync"))
-            continue
+            probe = gh(KIT, "api", f"repos/iasolb/{name}/contents/{DECLARATION}")
+            if probe.returncode == 0:
+                results.append((name, "in sync"))
+                continue
+            if "HTTP 404" not in probe.stderr:
+                lines = [
+                    line.strip() for line in probe.stderr.splitlines() if line.strip()
+                ]
+                why = lines[0] if lines else f"gh exited {probe.returncode}"
+                results.append((name, f"FAILED: could not read {DECLARATION}: {why}"))
+                failed = True
+                continue
         with tempfile.TemporaryDirectory() as tmp:
             clone = Path(tmp) / name
             cloned = gh(Path(tmp), "repo", "clone", f"iasolb/{name}", str(clone))

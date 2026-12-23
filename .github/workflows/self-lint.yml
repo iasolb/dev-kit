@@ -36,6 +36,19 @@ jobs:
       - run: python3 -m pip install --quiet pytest
       - run: python3 -m pytest dotfiles/test_env_loader.py -q
 
+  # adopt.py opts a repo in to the path check only when its scan is clean.
+  adopt-paths:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --quiet pytest
+      - run: python3 -m pytest tools/test_adopt_paths.py -q
+
   # bypass.toml decides who skips which gate in every repo, so a bad rule or
   # a broken checker must go red here, before it is live on main.
   bypass-rules:
