@@ -31,6 +31,11 @@ repository's file wins for that repository.
 
 - Python: ruff is the only linter and formatter (`ruff.toml` at the root).
   Type-annotate new functions.
+- One function, one job. Reuse an existing function that already does the job
+  before writing a new one; when a function you touch does two jobs, split it.
+  Small trusted pieces are the building blocks.
+- Files that serve one behavior live together in one folder named for it, not
+  spread by file type.
 - Comments only for a non-obvious why. Never narrate what the code does.
 - No em dashes anywhere: code, comments, commit messages, PR text.
 - Never put a secret, key, token, password, or personal data in code, tests,
