@@ -125,6 +125,35 @@ jobs:
       requirements: {requirements}
 """
 
+# Written only where the repo has .github/dependabot.yml. The workflow names
+# are the Lint and Tests callers above; the file name is fixed because the
+# dispatch job runs `gh workflow run dependabot-fix.yml`.
+DEPENDABOT_CALLER = """\
+name: Dependabot fix
+
+on:
+  workflow_run:
+    workflows: [Lint, Tests]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch: {type: string, required: true}
+      pr: {type: string, required: true}
+      run: {type: string, required: true}
+
+jobs:
+  fix:
+    uses: iasolb/dev-kit/.github/workflows/dependabot-fix.yml@main
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+      pull-requests: write
+      id-token: write
+    secrets: inherit
+"""
+DEPENDABOT_FIX = Path(".github/workflows/dependabot-fix.yml")
+
 AGENTS_TEMPLATE = """\
 # {name}: notes for coding agents
 
@@ -426,11 +455,17 @@ def full_setup(repo: Path) -> int:
         checks.append("- `pytest -q`")
     elif has_tests(repo):
         print(f"{name}: has tests but no requirements*.txt; no tests caller")
+    if uses_dependabot(repo):
+        write_once(repo / DEPENDABOT_FIX, DEPENDABOT_CALLER, repo, name)
     notes = AGENTS_TEMPLATE.format(
         name=name, checks="\n".join(checks), layout=layout(repo)
     )
     write_once(repo / "AGENTS.md", notes, repo, name)
     return clean
+
+
+def uses_dependabot(repo: Path) -> bool:
+    return (repo / ".github" / "dependabot.yml").exists()
 
 
 def slug(repo: Path) -> str | None:
@@ -466,6 +501,8 @@ def full(repo: Path, secrets_check: bool = True) -> int:
     agent = repo / FULL_FILES["opencode agent"]
     if agent.exists() and "anomalyco/opencode/github" in agent.read_text("utf-8"):
         missing.append("pinned opencode agent")
+    if uses_dependabot(repo) and not on_default(repo, name, DEPENDABOT_FIX):
+        missing.append("dependabot fixer")
     if missing:
         print(f"{repo.name}: not on the default branch yet: {', '.join(missing)}")
         return adopt_with_pr(repo, FULL_BRANCH, FULL_TITLE, FULL_BODY, full_setup)
