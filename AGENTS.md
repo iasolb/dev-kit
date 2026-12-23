@@ -1,4 +1,4 @@
-# devkit: notes for coding agents
+# dev-kit: notes for coding agents
 
 How every agent works (scope, verifying, git, the PR body) is dev-kit's
 agents/conduct.md, loaded on every run. This file adds only what is specific
