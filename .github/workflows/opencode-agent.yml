@@ -6,6 +6,7 @@
 # balance). Cost first: this is not the workhorse team.
 #   /oc     small, mechanical, literal edits   (cheap-model: free)
 #   /oc-go  writing, judgement, comprehension  (smart-model: cents a run)
+#   Either one plus model=opencode/<id> runs that model for this order only.
 # Why these two, and what to try if one stops answering: the model roster in
 # the ai-memory-bank repo, docs/model-routing.md.
 #
@@ -87,9 +88,14 @@ jobs:
         run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
-        run: opencode github run
+        run: |
+          pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
+          if [ -n "$pick" ]; then MODEL="$pick"; fi
+          echo "Model: $MODEL"
+          MODEL="$MODEL" opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          COMMENT: ${{ github.event.comment.body }}
           MODEL: ${{ inputs.cheap-model }}
 
   smart:
@@ -114,7 +120,12 @@ jobs:
         run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
-        run: opencode github run
+        run: |
+          pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
+          if [ -n "$pick" ]; then MODEL="$pick"; fi
+          echo "Model: $MODEL"
+          MODEL="$MODEL" opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          COMMENT: ${{ github.event.comment.body }}
           MODEL: ${{ inputs.smart-model }}
