@@ -2,3 +2,13 @@
 # home paths (alice, bob, carol), written on purpose to test it.
 [skip]
 paths = ["tools/path-literals.py"]
+
+[[allow]]
+file = "tools/test_adopt_paths.py"
+path = "/home/alice/x.txt"
+reason = "made-up fixture: the repo-with-a-hit case"
+
+[[allow]]
+file = "tools/test_adopt_paths.py"
+path = "/home/bob/x.txt"
+reason = "made-up fixture: the existing-declaration case"
