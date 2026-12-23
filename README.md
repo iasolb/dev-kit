@@ -12,6 +12,7 @@ dev-kit/
 ├── tools/
 │   ├── adopt.py                   # put a repo on the shared lint setup (or --check it)
 │   └── protect.py                 # protect a repo's default branch with the baseline
+├── bench/                         # fixtures and judge for model-bench.yml
 ├── agents/
 │   ├── conduct.md                 # how every opencode agent works (loaded by opencode-agent.yml)
 │   └── security-review.md         # the PR security reviewer's instructions
@@ -22,7 +23,8 @@ dev-kit/
     ├── lint.yml                   # reusable: ruff check + ruff format --check
     ├── python-ci.yml              # reusable: install, audit, build, services, pytest, browser
     ├── opencode-agent.yml         # reusable: /oc and /oc-go comments run the opencode agent
-    └── security-review.yml        # reusable: one security comment on each new PR
+    ├── security-review.yml        # reusable: one security comment on each new PR
+    └── model-bench.yml            # reusable: which cheap models can do our agent work
 ```
 
 ## Rules

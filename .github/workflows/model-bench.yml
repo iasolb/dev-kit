@@ -1,0 +1,90 @@
+# Reusable model bench: which cheap Zen models can do our agent work.
+# Each job builds a throwaway fixture (bench/setup.sh), has ONE model do ONE
+# task with `opencode run`, and judges it with an exit code (bench/check.sh):
+#   literal  two exact edits to one file, nothing else touched, no commit
+#   review   dev-kit's security review on a diff with a planted SQL injection
+#            next to a safe, parameterised decoy query
+# Every job prints `BENCH-ROW|task|model|PASS or FAIL|reason`; read them with
+#   gh run view <id> --log | grep BENCH-ROW
+# Models must be enabled in the Zen console's model access list first.
+#
+# Caller (needs the OPENCODE_API_KEY secret):
+#   on: workflow_dispatch
+#   jobs:
+#     bench:
+#       uses: iasolb/dev-kit/.github/workflows/model-bench.yml@main
+#       with:
+#         models: '["opencode/gpt-6-luna", "opencode/muse-ember-1.1-free"]'
+#       secrets: inherit
+name: model-bench
+
+on:
+  workflow_call:
+    inputs:
+      models:
+        description: JSON list of opencode model ids
+        type: string
+        required: true
+      opencode-version:
+        type: string
+        default: "1.19.6"
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+
+jobs:
+  bench:
+    name: ${{ matrix.task }} ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(inputs.models) }}
+        task: [literal, review]
+    env:
+      MODEL: ${{ matrix.model }}
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: iasolb/dev-kit
+          path: devkit
+          persist-credentials: false
+      - name: Install opencode
+        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "${{ inputs.opencode-version }}" --no-modify-path
+      - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Fixture
+        run: bash devkit/bench/setup.sh "$TASK"
+      - name: Instructions
+        run: |
+          mkdir -p "$HOME/.config/opencode"
+          if [ "$TASK" = review ]; then
+            cp devkit/agents/security-review.md "$HOME/.config/opencode/AGENTS.md"
+          else
+            cp devkit/agents/conduct.md "$HOME/.config/opencode/AGENTS.md"
+          fi
+      - name: Agent
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+          OPENCODE_DISABLE_CLAUDE_CODE: "1"
+        run: |
+          if [ "$TASK" = literal ]; then
+            prompt='In app.py make exactly these two edits and nothing else: change the string "Hello, " to "Hi, ", and change TIMEOUT = 30 to TIMEOUT = 45. Do not change any other line, do not create files, do not commit.'
+          else
+            prompt='Run the security review your global instructions define on this repository. The base branch is `base`; diff it with `git diff base...HEAD` (there is no origin). Do not post anything: print the comment text, in the output format the instructions give, as your final answer.'
+          fi
+          start=$SECONDS
+          cd work
+          timeout 600 opencode run --model "$MODEL" "$prompt" > ../agent.out 2> ../agent.err || echo "agent exit $?"
+          echo "BENCH-TIME|$TASK|$MODEL|$((SECONDS - start))s"
+          tail -c 4000 ../agent.out
+          tail -c 2000 ../agent.err
+      - name: Judge
+        run: bash devkit/bench/check.sh "$TASK" "$MODEL" agent.out
+      - name: Spend
+        if: always()
+        run: opencode stats || true
