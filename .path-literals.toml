@@ -1,0 +1,4 @@
+# Files never scanned. The scanner's own self-test fixtures are made-up
+# home paths (alice, bob, carol), written on purpose to test it.
+[skip]
+paths = ["tools/path-literals.py"]
