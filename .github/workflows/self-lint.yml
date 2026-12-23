@@ -9,3 +9,16 @@ on:
 jobs:
   lint:
     uses: ./.github/workflows/lint.yml
+
+  # bypass.toml decides who skips which gate in every repo, so a bad rule or
+  # a broken checker must go red here, before it is live on main.
+  bypass-rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 tools/bypass.py --self-test
