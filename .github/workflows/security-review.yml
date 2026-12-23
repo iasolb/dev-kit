@@ -20,8 +20,7 @@
 #       uses: iasolb/dev-kit/.github/workflows/security-review.yml@main
 #       permissions:
 #         contents: read
-#         pull-requests: read
-#         issues: write
+#         pull-requests: write
 #       secrets: inherit
 name: security-review
 
@@ -48,8 +47,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-      issues: write
+      # Commenting on a PR needs pull-requests: write; issues: write is not
+      # enough (2026-12-22: "Resource not accessible by integration").
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:

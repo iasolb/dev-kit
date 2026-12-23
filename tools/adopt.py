@@ -82,8 +82,7 @@ jobs:
     uses: iasolb/dev-kit/.github/workflows/security-review.yml@main
     permissions:
       contents: read
-      pull-requests: read
-      issues: write
+      pull-requests: write
     secrets: inherit
 """
 
