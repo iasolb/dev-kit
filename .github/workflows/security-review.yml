@@ -33,6 +33,10 @@ on:
       model:
         type: string
         default: opencode/muse-ember-1.1-free
+      # Ian's ranking after free (opencode-agent.yml): Haiku, then Luna.
+      fallback-models:
+        type: string
+        default: opencode/claude-haiku-5-5 opencode/gpt-6-luna
       opencode-version:
         type: string
         default: "1.19.6"
@@ -119,8 +123,12 @@ jobs:
       # the repo owner instead. Set in the shell, not `env:`, because a step's
       # env is not documented to override GITHUB_* defaults.
       - name: Review
-        run: GITHUB_ACTOR="$REVIEW_AS" opencode github run
+        run: |
+          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          chmod +x "$RUNNER_TEMP/opencode-run.sh"
+          GITHUB_ACTOR="$REVIEW_AS" "$RUNNER_TEMP/opencode-run.sh"
         env:
+          FALLBACK_MODELS: ${{ inputs.fallback-models }}
           REVIEW_AS: ${{ github.repository_owner }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}

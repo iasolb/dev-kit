@@ -63,6 +63,10 @@ on:
       model:
         type: string
         default: opencode/muse-ember-1.1-free
+      # Ian's ranking after free (opencode-agent.yml): Haiku, then Luna.
+      fallback-models:
+        type: string
+        default: opencode/claude-haiku-5-5 opencode/gpt-6-luna
       opencode-version:
         type: string
         default: "1.19.6"
@@ -247,7 +251,11 @@ jobs:
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
-        run: opencode github run
+        run: |
+          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          chmod +x "$RUNNER_TEMP/opencode-run.sh"
+          "$RUNNER_TEMP/opencode-run.sh"
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           MODEL: ${{ inputs.model }}
+          FALLBACK_MODELS: ${{ inputs.fallback-models }}
