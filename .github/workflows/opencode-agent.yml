@@ -68,6 +68,8 @@ jobs:
       contains(github.event.comment.body, '/oc') &&
       !contains(github.event.comment.body, '/oc-go')
     runs-on: ubuntu-latest
+    # Normal runs take 2 to 6 minutes; one hung for 38 (2026-12-23) with no cap.
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read
@@ -94,6 +96,7 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.comment.body, '/oc-go')
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       id-token: write
       contents: read

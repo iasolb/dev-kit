@@ -6,7 +6,8 @@
 # Docs: https://opencode.ai/docs/github/ (pull_request events, `prompt`,
 # `use_github_token`; read 2026-12-22).
 #
-# Advisory, not a required check: the agent comments, it cannot fail the job.
+# Advisory: no repo marks it a required check, so a failed run never blocks a
+# merge. It can still fail (a model or GitHub error), which shows red.
 # Read-only on code; its only write is the comment.
 #
 # Caller, in a repo's .github/workflows/security-review.yml (tools/adopt.py
@@ -47,6 +48,7 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
       # opencode reacts to and comments on the PR through both the issues and
@@ -76,9 +78,18 @@ jobs:
         env:
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      # opencode refuses to run unless the triggering actor has write access
+      # (packages/opencode/src/cli/cmd/github.handler.ts:1150 in 1.19.6, which
+      # reads @actions/github context.actor, i.e. GITHUB_ACTOR). On a PR the
+      # agent opened, the actor is opencode-agent[bot], which has none, so the
+      # review failed on every agent PR. The job's `if:` already excludes fork
+      # PRs, so the head branch was pushed by someone with write access; check
+      # the repo owner instead. Set in the shell, not `env:`, because a step's
+      # env is not documented to override GITHUB_* defaults.
       - name: Review
-        run: opencode github run
+        run: GITHUB_ACTOR="$REVIEW_AS" opencode github run
         env:
+          REVIEW_AS: ${{ github.repository_owner }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           USE_GITHUB_TOKEN: "true"
