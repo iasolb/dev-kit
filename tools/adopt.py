@@ -48,8 +48,6 @@ from __future__ import annotations
 
 import argparse
 import base64
-import contextlib
-import io
 import json
 import re
 import shutil
@@ -300,22 +298,32 @@ def adopt_with_pr(
     title: str = PR_TITLE,
     body: str = PR_BODY,
     work: Callable[[Path], int] | None = None,
+    outcome: dict[str, str] | None = None,
 ) -> int:
     if git(repo, "status", "--porcelain").stdout.strip():
         print(f"{repo.name}: working tree not clean, refusing", file=sys.stderr)
+        if outcome is not None:
+            outcome["status"] = "failed: status: working tree not clean"
         return 2
     base = default_branch(repo)
     before = noqa_count(repo)
-    if git(repo, "checkout", "-B", branch).returncode:
+    checkout = git(repo, "checkout", "-B", branch)
+    if checkout.returncode:
         print(f"{repo.name}: could not create branch {branch}", file=sys.stderr)
+        if outcome is not None:
+            outcome["status"] = f"failed: checkout {branch}: {checkout.stderr.strip()}"
         return 1
     clean = (work or adopt)(repo)
     if clean:
         print(f"{repo.name}: not clean after adopting; no PR opened")
+        if outcome is not None:
+            outcome["status"] = "failed: adopt: not clean after adopting"
         return clean
     git(repo, "add", "-A")
     if git(repo, "diff", "--cached", "--quiet").returncode == 0:
         print(f"{repo.name}: already adopted, nothing to open")
+        if outcome is not None:
+            outcome["status"] = "in sync"
         git(repo, "checkout", base)
         return 0
     noqa = noqa_count(repo) - before
@@ -331,7 +339,12 @@ def adopt_with_pr(
     for name, result in steps:
         if result.returncode:
             print(f"{repo.name}: {name} FAILED: {result.stderr.strip()}")
+            if outcome is not None:
+                outcome["status"] = f"failed: {name}: {result.stderr.strip()}"
             return 1
+    if outcome is not None:
+        outcome["status"] = "opened"
+        outcome["pr"] = steps[-1][1].stdout.strip()
     print(f"{repo.name}: {steps[-1][1].stdout.strip()}")
     auto = gh(repo, "pr", "merge", branch, "--auto", "--squash", "--delete-branch")
     if auto.returncode:
@@ -511,13 +524,25 @@ def resync_all() -> int:
             continue
         contents = gh(KIT, "api", f"repos/iasolb/{name}/contents/ruff.toml")
         if contents.returncode:
+            if "HTTP 404" in contents.stderr:
+                continue
+            lines = [
+                line.strip() for line in contents.stderr.splitlines() if line.strip()
+            ]
+            why = lines[0] if lines else f"gh exited {contents.returncode}"
+            results.append((name, f"FAILED: could not read ruff.toml: {why}"))
+            failed = True
             continue
         try:
             data = json.loads(contents.stdout)
             decoded = base64.b64decode(data.get("content", "")).decode(
                 "utf-8", errors="replace"
             )
-        except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+        except (AttributeError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            text = str(exc).strip()
+            why = text.splitlines()[0] if text else "unparseable response"
+            results.append((name, f"FAILED: could not read ruff.toml: {why}"))
+            failed = True
             continue
         if "Canonical copy: iasolb/dev-kit" not in decoded:
             continue
@@ -535,36 +560,19 @@ def resync_all() -> int:
                 results.append((name, f"FAILED: clone failed: {why}"))
                 failed = True
                 continue
-            captured = io.StringIO()
-            with (
-                contextlib.redirect_stdout(captured),
-                contextlib.redirect_stderr(captured),
-            ):
-                code = adopt_with_pr(clone)
-            output = captured.getvalue()
-            if output:
-                print(output, end="" if output.endswith("\n") else "\n")
-            urls = re.findall(r"https://github\.com/\S+/pull/\d+", output)
-            if urls:
-                # A PR URL means the PR opened; adopt_with_pr can still
-                # return 1 when auto-merge cannot be turned on yet.
-                results.append((name, urls[-1]))
+            outcome: dict[str, str] = {}
+            code = adopt_with_pr(clone, outcome=outcome)
+            status = outcome.get("status", "")
+            if status == "opened":
+                results.append((name, outcome.get("pr") or "opened"))
                 continue
-            if code == 0 and "already adopted" in output:
+            if status == "in sync":
                 results.append((name, "in sync"))
                 continue
             failed = True
-            why = f"adopt_with_pr exited {code}"
-            for line in output.splitlines():
-                if "FAILED:" in line:
-                    why = line.split("FAILED:", 1)[1].strip() or why
-                    break
-            else:
-                lines = [line.strip() for line in output.splitlines() if line.strip()]
-                if lines:
-                    prefix = f"{clone.name}: "
-                    last = lines[-1]
-                    why = last[len(prefix) :] if last.startswith(prefix) else last
+            why = status.removeprefix("failed:").strip()
+            if not why:
+                why = f"adopt_with_pr exited {code}"
             results.append((name, f"FAILED: {why}"))
     for name, status in results:
         print(f"{name}: {status}")
