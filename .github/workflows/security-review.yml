@@ -31,7 +31,7 @@ on:
       # Zen, pay per use: the comprehension tier (opencode-agent.yml says why).
       model:
         type: string
-        default: opencode/gpt-6-luna
+        default: opencode/claude-haiku-5-5
       opencode-version:
         type: string
         default: "1.19.6"

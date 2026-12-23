@@ -249,6 +249,11 @@ These are the usual sources of noise. Leave them out even if true.
 - Client-side-only validation gaps when the server enforces the rule.
 - Log spoofing, timing differences that leak nothing secret, theoretical
   crypto weaknesses with no attack path.
+- Reusable workflows or actions from the repository owner's own account
+  (`uses: <owner>/...@main`, where `<owner>` is this repository's owner)
+  referenced by branch. That is deliberate, so one fix reaches every repo;
+  compromising it means compromising the owner. Third-party actions are still
+  in scope (section 9).
 - Style, naming, performance, test coverage, or general code quality. This is
   a security review only.
 
