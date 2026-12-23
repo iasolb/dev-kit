@@ -1,0 +1,10 @@
+tags
+test.sh
+.luarc.json
+
+spell/
+
+.DS_Store
+
+# lazy-lock.json is deliberately NOT ignored: it pins every plugin version, and
+# ignoring it is why versions could never match across machines.
