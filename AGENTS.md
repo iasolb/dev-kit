@@ -13,6 +13,7 @@ to this repo; keep it short and true.
 - `agents/`
 - `bench/`
 - `dotfiles/`
+- `nvim/`: the Neovim config (Lua)
 - `scripts/`
 - `theme/`: every look-and-feel file; colors come from `theme/palette.json`
 - `tools/`

@@ -20,7 +20,7 @@ dev-kit/
 ├── .claude-plugin/marketplace.json # makes this repo a Claude plugin marketplace
 ├── theme/                         # ALL look and feel: palette, font, terminal setup, Claude plugin
 ├── scripts/                       # small shell and PowerShell helpers
-├── nvim/                          # submodule -> iasolb/nvim (Neovim config)
+├── nvim/                          # the Neovim config (link it to ~/.config/nvim)
 └── .github/workflows/
     ├── lint.yml                   # reusable: ruff check + ruff format --check
     ├── python-ci.yml              # reusable: install, audit, build, services, pytest, browser
@@ -32,7 +32,8 @@ dev-kit/
 ## Rules
 
 - **ruff is the only linter and formatter.** No black, no isort, no flake8.
-- Each editor or tool is a **submodule** pointing at its own repo.
+- **One folder per job, no submodules.** Each editor or tool is a plain
+  folder here with its own README, never a separate repo.
 - **Shared workflows live here directly**, not in a submodule: GitHub only
   calls a reusable workflow from a repo's own `.github/workflows/`.
 - A project never copies a shared workflow. It keeps a short caller that
