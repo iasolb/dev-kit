@@ -132,6 +132,8 @@ DEPENDABOT_CALLER = """\
 name: Dependabot fix
 
 on:
+  pull_request:
+    types: [opened, reopened]
   workflow_run:
     workflows: [Lint, Tests]
     types: [completed]
@@ -146,7 +148,7 @@ jobs:
     uses: iasolb/dev-kit/.github/workflows/dependabot-fix.yml@main
     permissions:
       actions: write
-      contents: read
+      contents: write
       issues: write
       pull-requests: write
       id-token: write

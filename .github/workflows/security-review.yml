@@ -40,15 +40,45 @@ on:
       OPENCODE_API_KEY:
         required: true
 
+env:
+  KIT_RAW: https://raw.githubusercontent.com/iasolb/dev-kit/main
+
 jobs:
+  # Which PRs skip the review is dev-kit's bypass.toml, asked through
+  # tools/bypass.py; nothing is hard-coded here.
+  gate:
+    if: "!github.event.pull_request.draft"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      bypass: ${{ steps.bypass.outputs.bypass }}
+    steps:
+      - name: Fetch the bypass rules
+        run: |
+          mkdir -p "$RUNNER_TEMP/kit/tools"
+          curl -fsSL "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
+          curl -fsSL "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
+      - name: Ask whether it bypasses the security-review gate
+        id: bypass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 "$RUNNER_TEMP/kit/tools/bypass.py" --gate security-review
+          --repo "${{ github.repository }}" --pr "${{ github.event.pull_request.number }}"
+
   review:
-    # Skip drafts, PRs from forks, and Dependabot's PRs: none of them gets the
-    # repo's secrets, so they would only fail noisily. A Dependabot bump that
-    # fails CI is fixed by dependabot-fix.yml, and that fix PR is reviewed.
+    needs: gate
+    # A gate that could not answer (a failed run) still reviews: not knowing is
+    # never a pass. Fork PRs are skipped because a fork gets no secrets, so
+    # the review could only fail noisily.
     if: |
+      always() &&
       !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login != 'dependabot[bot]'
+      needs.gate.outputs.bypass != 'true' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

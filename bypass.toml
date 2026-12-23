@@ -1,0 +1,51 @@
+# Which pull requests bypass which gate, and why. The ONE home for these
+# rules: workflows ask tools/bypass.py, never hard-code an exemption.
+#
+# A rule applies to a PR when EVERY condition it sets holds:
+#   authors  the PR's author login is one of these
+#   paths    every changed file matches one of these globs (a glob with no
+#            "/" matches the file name in any folder)
+# A rule with no authors or no paths does not test that condition.
+#
+# Gates:
+#   security-review  the review is skipped
+#   human-merge      auto-merge is turned on, so the PR lands by itself once
+#                    its required checks pass (the checks still run)
+#   agent-fix        when Lint or Tests fails, an agent is dispatched to fix
+#                    it and opens a superseding PR (dependabot-fix.yml)
+#
+# Adding a bypass is adding a rule here, with its reason and who decided.
+#
+# Considered and left OUT on purpose (2026-12-22), so nobody re-adds them
+# without a decision:
+# - Dependabot's docker and github-actions bumps merging themselves: Tests
+#   never build the Docker image, and an Actions bump changes CI itself.
+# - Drafts and fork PRs skipping the review: lifecycle and missing secrets,
+#   not policy; they stay in the workflow's `if:`.
+# - Tests skipping S608 (SQL built from strings): ruff reads that from
+#   ruff.toml's per-file-ignores, its native home.
+
+[[rule]]
+name = "dependabot-skips-review"
+gates = ["security-review"]
+authors = ["dependabot[bot]"]
+why = """Runs Dependabot triggers get no repo secrets, so the review can only \
+fail. A bump that fails CI is fixed by dependabot-fix.yml, and that fix PR is \
+reviewed. Decided 2026-12-22."""
+
+[[rule]]
+name = "dependabot-failures-go-to-the-agent"
+gates = ["agent-fix"]
+authors = ["dependabot[bot]"]
+why = """A bump that breaks Lint or Tests usually needs a small code change for \
+the new version; the agent opens a "bump + fix" PR, one attempt per PR. Ian, \
+2026-12-22: "trigger review and fixes failing PRs from dependabot"."""
+
+[[rule]]
+name = "requirements-only-bumps-merge-themselves"
+gates = ["human-merge"]
+authors = ["dependabot[bot]"]
+paths = ["requirements*.txt"]
+why = """A version bump in requirements needs no person once Lint and Tests \
+pass; Tests are what catch a breaking bump. Ian, 2026-12-22: auto-merge after \
+tests."""
