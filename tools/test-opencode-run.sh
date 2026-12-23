@@ -10,6 +10,14 @@ case "$MODEL" in
   *-free)
     echo 'Free usage limit reached {"type":"FreeUsageLimitError"} "retry-after": "4079"'
     sleep 30; exit 124 ;;
+  *asks*)
+    # Real opencode 1.19.6 output, run 51363242048, 2026-12-23.
+    echo '[15:04:17.968] INFO (#8418): asking {'
+    echo '  id: "per_2a36e81300010DpHlnuEiEvW2E",'
+    echo '  permission: "external_directory",'
+    echo '  patterns: [ "/tmp/*" ],'
+    echo '}'
+    sleep 30; exit 124 ;;
   *broken*) echo "real failure"; exit 1 ;;
   *) echo "done on $MODEL"; exit 0 ;;
 esac
@@ -28,5 +36,12 @@ MODEL=x/broken FALLBACK_MODELS="x/haiku" "$here/opencode-run.sh" > /dev/null 2>&
 check 1 $? "a real failure does not fall through"
 MODEL=x/haiku "$here/opencode-run.sh" > /dev/null 2>&1
 check 0 $? "no fallbacks, first model finishes"
+MODEL=x/asks FALLBACK_MODELS="x/haiku" "$here/opencode-run.sh" > "$fake/asks.out" 2>&1
+check 4 $? "a permission prompt stops at once, no other model"
+if grep -q 'permission: "external_directory" patterns: \[ "/tmp/\*" \]' "$fake/asks.out"; then
+  echo "PASS the error names the permission and the path"
+else
+  echo "FAIL the error does not name the permission and the path"; fails=1
+fi
 rm -rf "$fake"
 exit "$fails"

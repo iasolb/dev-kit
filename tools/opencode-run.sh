@@ -13,11 +13,17 @@
 # which a successful run printed on 2026-12-22. A paid balance running out is
 # not a move either: that is the spending cap working.
 #
+# Stops outright, exit 4, no other model (also from real logs):
+#   "): asking {"   the agent asked for a permission ("external_directory
+#                   /tmp/*" on 2026-12-23). Nobody can answer in CI, so two
+#                   runs waited 17 minutes for the cap. Not the model's fault.
+#
 # Usage, in a workflow step with opencode on PATH and MODEL set:
 #   curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
 #   chmod +x "$RUNNER_TEMP/opencode-run.sh"
 #   "$RUNNER_TEMP/opencode-run.sh"
-# Exit: opencode's own status, or 3 when every model hit its limit.
+# Exit: opencode's own status, 3 when every model hit its limit, 4 when the
+# agent asked for a permission.
 set -uo pipefail
 
 run_one() {
@@ -30,6 +36,15 @@ run_one() {
   local tailer=$!
   trap 'kill "$tailer" 2> /dev/null' RETURN
   while kill -0 "$pid" 2> /dev/null; do
+    if grep -q "): asking {" "$log"; then
+      local what
+      what=$(grep -A4 "): asking {" "$log" | grep -E "permission:|patterns:" | sed -E 's/^ +//; s/,$//' | paste -sd ' ' -)
+      echo "::error::The agent asked for a permission nobody in CI can grant, so it would wait until the time cap (${what}). Usually the order sent it outside the repo (a path like /tmp); keep its files inside the checkout."
+      kill "$pid" 2> /dev/null
+      sleep 2
+      kill -9 "$pid" 2> /dev/null
+      return 4
+    fi
     if grep -q "FreeUsageLimitError" "$log"; then
       local retry
       retry=$(grep -o '"retry-after": "[0-9]*"' "$log" | head -n 1 | grep -o '[0-9]*' || true)
