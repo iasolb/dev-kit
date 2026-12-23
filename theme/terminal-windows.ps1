@@ -1,9 +1,9 @@
-# Windows Terminal: Comic Mono font, the purple sketchbook colors, and WSL as
-# the profile every new window opens. Matches scripts/bash/comic-terminal.sh
-# on the Mac. Also makes WSL2 the default WSL version.
+# Windows Terminal: Comic Mono font, the Purple Sketchbook colors, and WSL as
+# the profile every new window opens. Font from theme\fonts, colors from
+# theme\palette.json, same as terminal-mac.sh. Also makes WSL2 the default.
 #
 # Run from Windows PowerShell or pwsh:
-#   powershell -ExecutionPolicy Bypass -File <dev-kit>\scripts\ps1\comic-terminal.ps1
+#   powershell -ExecutionPolicy Bypass -File <dev-kit>\theme\terminal-windows.ps1
 # -SettingsPath points at a settings.json directly; -SkipSystem skips the font
 # install and the wsl calls (for testing the settings edit anywhere).
 # Undo: the script backs settings.json up beside itself first.
@@ -13,8 +13,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 
-$kit = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$schemeName = 'Purple Sketchbook'
+$palette = Get-Content -Raw (Join-Path $PSScriptRoot 'palette.json') | ConvertFrom-Json
+$schemeName = $palette.name
+$fontFace = $palette.font.terminal
 
 function Set-Prop($obj, [string]$name, $value) {
     if ($obj.PSObject.Properties.Name -contains $name) { $obj.$name = $value }
@@ -29,7 +30,7 @@ if (-not $SkipSystem) {
     $fonts = @{ 'ComicMono.ttf' = 'Comic Mono (TrueType)'; 'ComicMono-Bold.ttf' = 'Comic Mono Bold (TrueType)' }
     foreach ($file in $fonts.Keys) {
         $dest = Join-Path $fontDir $file
-        Copy-Item -Force (Join-Path $kit "fonts\comic-mono\$file") $dest
+        Copy-Item -Force (Join-Path $PSScriptRoot "fonts\comic-mono\$file") $dest
         New-ItemProperty -Path $reg -Name $fonts[$file] -Value $dest -PropertyType String -Force | Out-Null
     }
     Write-Host 'Comic Mono installed for this user.'
@@ -53,15 +54,10 @@ Write-Host "Backed up $SettingsPath"
 $text = (Get-Content -Raw $SettingsPath) -split "`n" | Where-Object { $_.TrimStart() -notmatch '^//' }
 $settings = ($text -join "`n") | ConvertFrom-Json
 
-# 3. The color scheme, the same plum, lavender and purple as the Mac.
-$scheme = [pscustomobject]@{
-    name = $schemeName
-    background = '#1A1522'; foreground = '#EFE8FA'; cursorColor = '#7C4DCC'; selectionBackground = '#4A3A66'
-    black = '#1A1522'; red = '#E0637A'; green = '#7BC98A'; yellow = '#E8C06A'
-    blue = '#8A9BF0'; purple = '#B98AF0'; cyan = '#7FCFD9'; white = '#D9CFEA'
-    brightBlack = '#6B5F80'; brightRed = '#F08A9C'; brightGreen = '#9ADBA6'; brightYellow = '#F2D58F'
-    brightBlue = '#A9B6F7'; brightPurple = '#CFA9F7'; brightCyan = '#A0E0E8'; brightWhite = '#FFFFFF'
-}
+# 3. The color scheme: palette.json's terminal block, keys already in
+# Windows Terminal's spelling.
+$scheme = $palette.terminal
+Set-Prop $scheme 'name' $schemeName
 $schemes = @($settings.schemes | Where-Object { $_ -and $_.name -ne $schemeName }) + $scheme
 Set-Prop $settings 'schemes' $schemes
 
@@ -72,7 +68,7 @@ if ($settings.profiles -is [array]) {
 if (-not $settings.profiles.defaults) { Set-Prop $settings.profiles 'defaults' ([pscustomobject]@{}) }
 $defaults = $settings.profiles.defaults
 if (-not $defaults.font) { Set-Prop $defaults 'font' ([pscustomobject]@{}) }
-Set-Prop $defaults.font 'face' 'Comic Mono'
+Set-Prop $defaults.font 'face' $fontFace
 Set-Prop $defaults 'colorScheme' $schemeName
 
 # 5. WSL opens in every new window: its profile becomes the default.
@@ -89,7 +85,7 @@ if ($wsl) {
 
 $json = $settings | ConvertTo-Json -Depth 32
 [IO.File]::WriteAllText($SettingsPath, $json, (New-Object Text.UTF8Encoding $false))
-Write-Host "Windows Terminal is on Comic Mono with the '$schemeName' colors."
+Write-Host "Windows Terminal is on $fontFace with the '$schemeName' colors."
 
 # 6. WSL2 as the default, and a warning for any distro still on WSL1.
 if (-not $SkipSystem) {

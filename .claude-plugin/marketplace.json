@@ -4,7 +4,7 @@
   "plugins": [
     {
       "name": "comic-sans",
-      "source": "./claude-plugins/comic-sans",
+      "source": "./theme/claude",
       "description": "Purple sketchbook look for the Claude desktop app."
     }
   ]

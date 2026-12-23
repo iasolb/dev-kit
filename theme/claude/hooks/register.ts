@@ -2,7 +2,9 @@ import type { Register, ThemeMessageRule, ThemeSetArgs } from 'claude-code'
 
 import { makeColors } from './make-colors.js'
 
-// Purple sketchbook: lavender paper by day, plum by night.
+// Purple sketchbook: lavender paper by day, plum by night. The dark anchors
+// match ../../palette.json (background, foreground, cursor); an installed
+// plugin is copied on its own, so it cannot read that file.
 const { theme, problems } = makeColors({
   label: 'Purple sketchbook',
   roles: { accent: '#7c4dcc', danger: '#c23b3b', success: '#3f8a4a', warning: '#c98a14', pro: '#b04fa8' },
