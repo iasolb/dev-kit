@@ -42,11 +42,13 @@ on:
 
 jobs:
   review:
-    # Skip drafts, and PRs from forks: a fork gets no secrets, so it would only
-    # fail noisily.
+    # Skip drafts, PRs from forks, and Dependabot's PRs: none of them gets the
+    # repo's secrets, so they would only fail noisily. A Dependabot bump that
+    # fails CI is fixed by dependabot-fix.yml, and that fix PR is reviewed.
     if: |
       !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
