@@ -44,11 +44,13 @@ on:
 # opencode's global AGENTS.md; a repo's own AGENTS.md still loads on top.
 #
 # The run steps are anomalyco/opencode/github's three, with the CLI version
-# pinned: that action always installs the newest release, and v2.6.7
-# (2026-12-22) shipped without `opencode github run`. Bump the pin on purpose.
+# pinned: that action always installs the newest release, and the 2.x CLI has
+# no `github` subcommand at all (seen 2026-12-22 on 2.6.6 and 2.6.7), so every
+# run failed. 1.19.6 is the last 1.x. Move the pin only to a version whose
+# `opencode --help` lists `github`.
 env:
   CONDUCT_URL: https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/conduct.md
-  OPENCODE_VERSION: "2.6.6"
+  OPENCODE_VERSION: "1.19.6"
 
 jobs:
   nano:

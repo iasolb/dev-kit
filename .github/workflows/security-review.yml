@@ -33,7 +33,7 @@ on:
         default: opencode-go/gpt-6-luna
       opencode-version:
         type: string
-        default: "2.6.6"
+        default: "1.19.6"
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -64,7 +64,7 @@ jobs:
             -o "$HOME/.config/opencode/AGENTS.md"
       # The same three steps as anomalyco/opencode/github, with the CLI
       # version pinned: that action always installs the newest release, and
-      # v2.6.7 (2026-12-22) shipped without `opencode github run`.
+      # the 2.x CLI has no `github` subcommand (see opencode-agent.yml).
       - name: Install opencode
         run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
         env:
