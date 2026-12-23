@@ -28,10 +28,10 @@ name: security-review
 on:
   workflow_call:
     inputs:
-      # Zen, pay per use: the comprehension tier (opencode-agent.yml says why).
+      # The comprehension tier, free first (opencode-agent.yml says why).
       model:
         type: string
-        default: opencode/claude-haiku-5-5
+        default: opencode/muse-ember-1.1-free
       opencode-version:
         type: string
         default: "1.19.6"
