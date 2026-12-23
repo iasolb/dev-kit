@@ -13,6 +13,10 @@ repository's file wins for that repository.
 - If the work needs a secret, a credential, or a decision the issue does not
   make, do not guess. Reply on the issue with the one precise question and
   stop.
+- Stay inside the checkout. Touching a folder outside it (`/tmp`, the home
+  folder) asks for a permission nobody can grant here, and the run is
+  stopped. Put scratch files under `.git/` in the checkout: they are never
+  committed.
 
 ## Before editing
 
