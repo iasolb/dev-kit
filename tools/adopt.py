@@ -83,6 +83,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+      issues: write
     secrets: inherit
 """
 
@@ -385,7 +386,14 @@ def write_once(path: Path, text: str, repo: Path) -> None:
 def full_setup(repo: Path) -> int:
     clean = adopt(repo)
     workflows = repo / ".github" / "workflows"
-    write_once(workflows / "opencode.yml", AGENT_CALLER, repo)
+    agent = workflows / "opencode.yml"
+    # An inlined copy of the upstream action installs the newest CLI, and the
+    # 2.x CLI has no `github` subcommand, so it fails every run. Replace it
+    # with the caller of dev-kit's pinned workflow.
+    if agent.exists() and "anomalyco/opencode/github" in agent.read_text("utf-8"):
+        agent.write_text(AGENT_CALLER, encoding="utf-8")
+        print(f"{repo.name}: replaced the inlined opencode action with dev-kit's")
+    write_once(agent, AGENT_CALLER, repo)
     checks = ["- `ruff check .` and `ruff format --check .`"]
     reqs = requirement_files(repo)
     if has_tests(repo) and reqs:
@@ -430,6 +438,9 @@ def full(repo: Path) -> int:
         print(f"{repo.name}: OPENCODE_API_KEY secret set")
 
     missing = [k for k, p in FULL_FILES.items() if not on_default(repo, name, p)]
+    agent = repo / FULL_FILES["opencode agent"]
+    if agent.exists() and "anomalyco/opencode/github" in agent.read_text("utf-8"):
+        missing.append("pinned opencode agent")
     if missing:
         print(f"{repo.name}: not on the default branch yet: {', '.join(missing)}")
         return adopt_with_pr(repo, FULL_BRANCH, FULL_TITLE, FULL_BODY, full_setup)

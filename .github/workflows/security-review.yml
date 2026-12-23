@@ -21,6 +21,7 @@
 #       permissions:
 #         contents: read
 #         pull-requests: write
+#         issues: write
 #       secrets: inherit
 name: security-review
 
@@ -47,14 +48,18 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      # Commenting on a PR needs pull-requests: write; issues: write is not
-      # enough (2026-12-22: "Resource not accessible by integration").
+      # opencode reacts to and comments on the PR through both the issues and
+      # the pulls APIs, so it needs both (2026-12-22: either alone fails with
+      # "Resource not accessible by integration"). Code stays read-only.
       pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          persist-credentials: false
+          # opencode runs its own git fetch; the token it keeps is read-only
+          # on contents.
+          persist-credentials: true
       # The review instructions load as opencode's GLOBAL AGENTS.md, outside
       # the workspace, so the PR under review cannot edit or shadow them.
       - name: Install review instructions
