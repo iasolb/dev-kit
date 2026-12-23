@@ -51,6 +51,21 @@ writing. `--pr` adopts on a `ruff-lint` branch, opens the pull request and
 turns on auto-merge. Changing a rule means editing `ruff.toml` here, then re-running
 `adopt.py` on each repo; until then the lint check warns that the copy drifted.
 
+### The whole project setup
+
+```
+python tools/adopt.py <path-to-repo> --full
+```
+
+The way a project repo runs here: work arrives as an issue, `/oc` or `/oc-go`
+has an agent answer with a PR, lint, tests and the security review check it,
+and it auto-merges into a protected default branch. The first run opens one
+`dev-kit-setup` PR with everything missing (lint, tests when the repo has
+them, the agent and security-review callers, a starter `AGENTS.md`). Run it
+again after that PR merges: it protects the default branch with the checks
+that reported and turns on auto-merge. Every run says whether the
+`OPENCODE_API_KEY` secret is set.
+
 Day to day: `ruff check --fix .` and `ruff format .`, or let the editor do it
 on save (`dotfiles/.vscode/settings.json`, needs the Ruff extension).
 

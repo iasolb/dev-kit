@@ -22,8 +22,24 @@ Adopting does, in order:
      (needs the OPENCODE_API_KEY repository secret).
 
 It ends by running the same two checks CI runs; the exit code is theirs.
-Exit codes: 0 adopted and clean, 1 not clean (or --check found drift),
-2 bad arguments.
+
+    python tools/adopt.py <repo-path> --full     the whole project setup
+
+--full is the way a project repo is run here: work arrives as an issue, an
+opencode agent answers with a PR, CI and the security review check it, and it
+auto-merges into a protected default branch. Idempotent; run it again after
+the setup PR merges. Each run does whatever is still missing:
+  a. everything adopt does, plus the opencode agent caller (/oc, /oc-go), the
+     tests caller when the repo has tests and requirements files, and a
+     starter AGENTS.md; all of it on a `dev-kit-setup` branch and one PR;
+  b. once those files are on the default branch: protects it with the checks
+     that have reported (protect.py), and turns on auto-merge and
+     delete-branch-on-merge for the repo;
+  c. every run: says whether the OPENCODE_API_KEY secret is set, since the
+     agent and the review need it and only the owner can add it.
+
+Exit codes: 0 adopted and clean (or --full finished its phase), 1 not clean
+(or --check found drift, or a step failed), 2 bad arguments.
 """
 
 from __future__ import annotations
@@ -33,6 +49,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
@@ -69,6 +86,62 @@ jobs:
       issues: write
     secrets: inherit
 """
+
+AGENT_CALLER = """\
+name: opencode
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  agent:
+    uses: iasolb/dev-kit/.github/workflows/opencode-agent.yml@main
+    permissions:
+      id-token: write
+      contents: read
+    secrets: inherit
+"""
+
+TESTS_CALLER = """\
+name: Tests
+
+on:
+  push:
+    branches: [{branch}]
+  pull_request:
+
+jobs:
+  test:
+    uses: iasolb/dev-kit/.github/workflows/python-ci.yml@main
+    with:
+      requirements: {requirements}
+"""
+
+AGENTS_TEMPLATE = """\
+# {name}: notes for coding agents
+
+How every agent works (scope, verifying, git, the PR body) is dev-kit's
+agents/conduct.md, loaded on every run. This file adds only what is specific
+to this repo; keep it short and true.
+
+## Checks to run before opening a pull request
+
+{checks}
+
+## Layout
+
+{layout}
+"""
+
+FULL_FILES = {
+    "lint": Path(".github/workflows/lint.yml"),
+    "security review": Path(".github/workflows/security-review.yml"),
+    "opencode agent": Path(".github/workflows/opencode.yml"),
+    "agent notes": Path("AGENTS.md"),
+}
 
 
 def ruff_cmd() -> list[str]:
@@ -214,31 +287,38 @@ def gh(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["gh", *args], cwd=repo, capture_output=True, text=True)
 
 
-def adopt_with_pr(repo: Path) -> int:
+def adopt_with_pr(
+    repo: Path,
+    branch: str = PR_BRANCH,
+    title: str = PR_TITLE,
+    body: str = PR_BODY,
+    work: Callable[[Path], int] | None = None,
+) -> int:
     if git(repo, "status", "--porcelain").stdout.strip():
-        print(f"{repo.name}: working tree not clean, refusing --pr", file=sys.stderr)
+        print(f"{repo.name}: working tree not clean, refusing", file=sys.stderr)
         return 2
     base = default_branch(repo)
     before = noqa_count(repo)
-    if git(repo, "checkout", "-B", PR_BRANCH).returncode:
-        print(f"{repo.name}: could not create branch {PR_BRANCH}", file=sys.stderr)
+    if git(repo, "checkout", "-B", branch).returncode:
+        print(f"{repo.name}: could not create branch {branch}", file=sys.stderr)
         return 1
-    clean = adopt(repo)
+    clean = (work or adopt)(repo)
     if clean:
         print(f"{repo.name}: not clean after adopting; no PR opened")
         return clean
     git(repo, "add", "-A")
     if git(repo, "diff", "--cached", "--quiet").returncode == 0:
         print(f"{repo.name}: already adopted, nothing to open")
+        git(repo, "checkout", base)
         return 0
     noqa = noqa_count(repo) - before
     steps = [
-        ("commit", git(repo, "commit", "-m", PR_TITLE, "-m", TRAILER)),
-        ("push", git(repo, "push", "-u", "origin", PR_BRANCH)),
+        ("commit", git(repo, "commit", "-m", title, "-m", TRAILER)),
+        ("push", git(repo, "push", "-u", "origin", branch)),
         (
             "pr create",
-            gh(repo, "pr", "create", "--base", base, "--head", PR_BRANCH,
-               "--title", PR_TITLE, "--body", PR_BODY.format(noqa=noqa)),
+            gh(repo, "pr", "create", "--base", base, "--head", branch,
+               "--title", title, "--body", body.format(noqa=noqa)),
         ),
     ]  # fmt: skip
     for name, result in steps:
@@ -246,11 +326,130 @@ def adopt_with_pr(repo: Path) -> int:
             print(f"{repo.name}: {name} FAILED: {result.stderr.strip()}")
             return 1
     print(f"{repo.name}: {steps[-1][1].stdout.strip()}")
-    auto = gh(repo, "pr", "merge", PR_BRANCH, "--auto", "--squash", "--delete-branch")
+    auto = gh(repo, "pr", "merge", branch, "--auto", "--squash", "--delete-branch")
     if auto.returncode:
-        print(f"{repo.name}: auto-merge NOT enabled: {auto.stderr.strip()}")
-        return 1
+        print(
+            f"{repo.name}: auto-merge NOT on yet (the branch is not protected "
+            "until this PR lands). Merge it from the GitHub app, then run "
+            "--full again to protect the branch."
+        )
+        return 0 if work else 1
     print(f"{repo.name}: auto-merge on, merges when its checks pass")
+    return 0
+
+
+FULL_BRANCH = "dev-kit-setup"
+FULL_TITLE = "Project setup from dev-kit: lint, tests, agent, security review"
+FULL_BODY = """\
+Puts this repo on the shared project setup from iasolb/dev-kit, so work runs
+issue, agent PR, checks, auto-merge:
+
+- `ruff.toml` and `.github/workflows/lint.yml` (check: `lint / lint`)
+- `.github/workflows/tests.yml` when the repo has tests (check: `test / test`)
+- `.github/workflows/opencode.yml`: `/oc` and `/oc-go` comments run the agent
+- `.github/workflows/security-review.yml`: one security comment per new PR
+- `AGENTS.md`: this repo's checks and layout for the agents
+- `.gitattributes` when the repo had none
+- {noqa} `# noqa` comment(s) on legacy violations ruff cannot fix safely
+
+After this merges, `adopt.py --full` again protects the default branch.
+
+Written by `dev-kit/tools/adopt.py --full`.
+"""
+
+
+def has_tests(repo: Path) -> bool:
+    files = git(repo, "ls-files", "*test_*.py", "*_test.py").stdout.split()
+    return bool(files)
+
+
+def requirement_files(repo: Path) -> list[str]:
+    names = git(repo, "ls-files", "requirements*.txt").stdout.split()
+    return sorted(names, key=lambda n: (n != "requirements.txt", n))
+
+
+def layout(repo: Path) -> str:
+    tracked = git(repo, "ls-files").stdout.splitlines()
+    tops = sorted({t.split("/", 1)[0] + "/" for t in tracked if "/" in t})
+    tops = [t for t in tops if not t.startswith(".")]
+    return "\n".join(f"- `{t}`" for t in tops) or "- (single-directory repo)"
+
+
+def write_once(path: Path, text: str, repo: Path) -> None:
+    if path.exists():
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"{repo.name}: wrote {path.relative_to(repo)}")
+
+
+def full_setup(repo: Path) -> int:
+    clean = adopt(repo)
+    workflows = repo / ".github" / "workflows"
+    write_once(workflows / "opencode.yml", AGENT_CALLER, repo)
+    checks = ["- `ruff check .` and `ruff format --check .`"]
+    reqs = requirement_files(repo)
+    if has_tests(repo) and reqs:
+        tests = TESTS_CALLER.format(
+            branch=default_branch(repo), requirements=" ".join(reqs)
+        )
+        write_once(workflows / "tests.yml", tests, repo)
+        checks.append("- `pytest -q`")
+    elif has_tests(repo):
+        print(f"{repo.name}: has tests but no requirements*.txt; no tests caller")
+    notes = AGENTS_TEMPLATE.format(
+        name=repo.name, checks="\n".join(checks), layout=layout(repo)
+    )
+    write_once(repo / "AGENTS.md", notes, repo)
+    return clean
+
+
+def slug(repo: Path) -> str | None:
+    out = gh(repo, "repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner")
+    return out.stdout.strip() if out.returncode == 0 else None
+
+
+def on_default(repo: Path, name: str, path: Path) -> bool:
+    out = gh(repo, "api", f"repos/{name}/contents/{path.as_posix()}", "--silent")
+    return out.returncode == 0
+
+
+def full(repo: Path) -> int:
+    name = slug(repo)
+    if not name:
+        print(f"{repo.name}: no GitHub remote gh can read", file=sys.stderr)
+        return 2
+    secrets = gh(repo, "secret", "list", "--json", "name", "--jq", ".[].name")
+    if secrets.returncode:
+        print(f"{repo.name}: could NOT read repository secrets")
+    elif "OPENCODE_API_KEY" not in secrets.stdout.split():
+        print(
+            f"{repo.name}: OPENCODE_API_KEY secret MISSING; the agent and the "
+            "security review cannot run until the owner adds it"
+        )
+    else:
+        print(f"{repo.name}: OPENCODE_API_KEY secret set")
+
+    missing = [k for k, p in FULL_FILES.items() if not on_default(repo, name, p)]
+    if missing:
+        print(f"{repo.name}: not on the default branch yet: {', '.join(missing)}")
+        return adopt_with_pr(repo, FULL_BRANCH, FULL_TITLE, FULL_BODY, full_setup)
+
+    wanted = ["lint / lint"]
+    if on_default(repo, name, Path(".github/workflows/tests.yml")):
+        wanted.append("test / test")
+    protect = subprocess.run(
+        [sys.executable, str(KIT / "tools" / "protect.py"), name, "--checks", *wanted]
+    )
+    if protect.returncode:
+        return 1
+    edit = gh(
+        repo, "repo", "edit", name, "--enable-auto-merge", "--delete-branch-on-merge"
+    )
+    if edit.returncode:
+        print(f"{repo.name}: repo settings FAILED: {edit.stderr.strip()}")
+        return 1
+    print(f"{repo.name}: auto-merge and delete-branch-on-merge on. Setup complete.")
     return 0
 
 
@@ -260,6 +459,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--pr", action="store_true")
+    mode.add_argument("--full", action="store_true")
     args = parser.parse_args()
     repo = args.repo.resolve()
     if not (repo / ".git").exists():
@@ -267,6 +467,8 @@ def main() -> int:
         return 2
     if args.check:
         return check(repo)
+    if args.full:
+        return full(repo)
     return adopt_with_pr(repo) if args.pr else adopt(repo)
 
 

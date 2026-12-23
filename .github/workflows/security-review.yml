@@ -31,6 +31,9 @@ on:
       model:
         type: string
         default: opencode-go/gpt-6-luna
+      opencode-version:
+        type: string
+        default: "2.6.6"
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -59,20 +62,28 @@ jobs:
           mkdir -p "$HOME/.config/opencode"
           curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/security-review.md \
             -o "$HOME/.config/opencode/AGENTS.md"
-      - uses: anomalyco/opencode/github@latest
+      # The same three steps as anomalyco/opencode/github, with the CLI
+      # version pinned: that action always installs the newest release, and
+      # v2.6.7 (2026-12-22) shipped without `opencode github run`.
+      - name: Install opencode
+        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
+        env:
+          OPENCODE_VERSION: ${{ inputs.opencode-version }}
+      - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+      - name: Review
+        run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
+          USE_GITHUB_TOKEN: "true"
+          MODEL: ${{ inputs.model }}
           # The PR is what is under review, so nothing in it may become an
           # instruction: no project AGENTS.md, opencode.json, CLAUDE.md or
           # .claude skills from the checked-out tree.
           OPENCODE_DISABLE_PROJECT_CONFIG: "1"
           OPENCODE_DISABLE_CLAUDE_CODE: "1"
-        with:
-          model: ${{ inputs.model }}
-          use_github_token: true
-          prompt: |
+          PROMPT: |
             Run the security review your global instructions define on this
             pull request. The base branch is `${{ github.event.pull_request.base.ref }}`.
             Post exactly one comment in the output format those instructions give.
