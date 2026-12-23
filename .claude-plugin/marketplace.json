@@ -1,0 +1,11 @@
+{
+  "name": "dev-kit",
+  "owner": { "name": "iasolb" },
+  "plugins": [
+    {
+      "name": "comic-sans",
+      "source": "./claude-plugins/comic-sans",
+      "description": "Purple sketchbook look for the Claude desktop app."
+    }
+  ]
+}

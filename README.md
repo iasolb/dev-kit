@@ -17,6 +17,9 @@ dev-kit/
 │   ├── conduct.md                 # how every opencode agent works (loaded by opencode-agent.yml)
 │   └── security-review.md         # the PR security reviewer's instructions
 ├── dotfiles/.vscode/settings.json # ruff formats and fixes on save
+├── .claude-plugin/marketplace.json # makes this repo a Claude plugin marketplace
+├── claude-plugins/comic-sans/     # purple sketchbook look for the Claude desktop app
+├── fonts/comic-mono/              # Comic Mono (MIT), the terminal font on both machines
 ├── scripts/                       # small shell and PowerShell helpers
 ├── nvim/                          # submodule -> iasolb/nvim (Neovim config)
 └── .github/workflows/
@@ -70,6 +73,22 @@ that reported and turns on auto-merge. Every run says whether the
 
 Day to day: `ruff check --fix .` and `ruff format .`, or let the editor do it
 on save (`dotfiles/.vscode/settings.json`, needs the Ruff extension).
+
+## The terminal and Claude look
+
+Both machines match: Comic Mono, a plum background, lavender text, a purple
+cursor. One run per machine:
+
+- Mac Terminal: `scripts/bash/comic-terminal.sh`
+- Windows Terminal: `powershell -ExecutionPolicy Bypass -File scripts\ps1\comic-terminal.ps1`
+  (also makes WSL the default profile and WSL2 the default version)
+
+The Claude desktop app's matching look is the `comic-sans` plugin. The shared
+Claude settings enable it on every machine; to install it by hand:
+
+```
+/plugin install comic-sans --marketplace iasolb/dev-kit
+```
 
 ## Protecting the default branch
 
