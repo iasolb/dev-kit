@@ -8,6 +8,7 @@ every project shares. One clone brings the whole setup onto a new machine.
 ```
 dev-kit/
 ├── ruff.toml                      # THE lint + format settings, copied into every Python repo
+├── gitattributes                  # THE .gitattributes, copied into every repo that has none
 ├── tools/
 │   ├── adopt.py                   # put a repo on the shared lint setup (or --check it)
 │   └── protect.py                 # protect a repo's default branch with the baseline
@@ -37,7 +38,9 @@ pip install ruff
 python tools/adopt.py <path-to-repo>
 ```
 
-`adopt.py` copies `ruff.toml` in, writes the lint caller workflow, fixes and
+`adopt.py` copies `ruff.toml` in, writes the lint caller workflow, copies
+`gitattributes` in as `.gitattributes` when the repo has none (LF line endings,
+and SQL, TOML, YAML, JSON and Markdown in GitHub's language bar), fixes and
 formats the code, and marks what it cannot fix with `# noqa` so the repo
 passes today and new code is held to the rules. `--check` reports without
 writing. `--pr` adopts on a `ruff-lint` branch, opens the pull request and

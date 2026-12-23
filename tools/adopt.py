@@ -12,7 +12,11 @@ Adopting does, in order:
   3. writes .github/workflows/lint.yml, a caller of dev-kit's lint workflow;
   4. ruff check --fix, ruff format;
   5. ruff check --add-noqa for what is left, so the legacy code passes and new
-     code is held to the rules. Each `# noqa` added is debt, and is counted.
+     code is held to the rules. Each `# noqa` added is debt, and is counted;
+  6. copies dev-kit's gitattributes in as .gitattributes when the repo has
+     none, so GitHub detects every language and line endings stay LF (Ian,
+     2026-12-22: every repo, every environment, at initial setup). A repo's
+     own .gitattributes is kept, and --check reports only when there is none.
 
 It ends by running the same two checks CI runs; the exit code is theirs.
 Exit codes: 0 adopted and clean, 1 not clean (or --check found drift),
@@ -30,6 +34,7 @@ from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
 SHARED_CONFIG = KIT / "ruff.toml"
+SHARED_ATTRIBUTES = KIT / "gitattributes"
 DEAD_SECTIONS = re.compile(r"^\[tool\.(ruff|black|isort)(\.[^\]]*)?\]\s*$")
 
 CALLER = """\
@@ -107,6 +112,8 @@ def check(repo: Path) -> int:
         problems.append("ruff.toml differs from dev-kit's")
     if not (repo / ".github" / "workflows" / "lint.yml").exists():
         problems.append("no .github/workflows/lint.yml")
+    if not (repo / ".gitattributes").exists():
+        problems.append("no .gitattributes (adopt copies dev-kit's gitattributes)")
     if ruff(repo, "check", ".", show=False) != 0:
         problems.append("ruff check fails (run: ruff check .)")
     if ruff(repo, "format", "--check", ".", show=False) != 0:
@@ -128,6 +135,10 @@ def adopt(repo: Path) -> int:
     if not caller.exists():
         caller.parent.mkdir(parents=True, exist_ok=True)
         caller.write_text(CALLER.format(branch=default_branch(repo)), encoding="utf-8")
+    attributes = repo / ".gitattributes"
+    if not attributes.exists():
+        shutil.copyfile(SHARED_ATTRIBUTES, attributes)
+        print(f"{repo.name}: wrote .gitattributes from dev-kit")
     # F401 is never auto-fixed: an import unused in its own module is often a
     # re-export another module imports from there (EdgewaterDB, 2026-12-17:
     # removing one broke every integration test). It gets a noqa instead.
@@ -155,6 +166,8 @@ Puts this repo on the shared lint setup from iasolb/dev-kit:
 - `ruff.toml`, a byte-identical copy of dev-kit's
 - `.github/workflows/lint.yml`, calling dev-kit's reusable lint workflow \
 (check: `lint / lint`)
+- `.gitattributes` from dev-kit when the repo had none: LF line endings, and \
+SQL, TOML, YAML, JSON and Markdown counted in GitHub's language bar
 - `ruff check --fix` and `ruff format` applied across the code
 - {noqa} `# noqa` comment(s) on legacy violations ruff cannot fix safely, so \
 new code is held to the rules from today
