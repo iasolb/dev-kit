@@ -130,4 +130,4 @@ non-draft pull request it reads the diff against
 [`agents/security-review.md`](agents/security-review.md) and posts one comment
 whose first line is machine-readable: `security-review: clean` or
 `security-review: findings critical=<n> high=<n> medium=<n>`. Advisory, not a
-required check. Same `OPENCODE_API_KEY` secret; runs on the Go model.
+required check. Same `OPENCODE_API_KEY` secret; runs on the comprehension tier (Zen).

@@ -2,12 +2,15 @@
 # GitHub's runner, and it answers with a branch and a pull request.
 # Docs: https://opencode.ai/docs/github/
 #
-# Two tiers, picked by the comment:
-#   /oc     small, mechanical, literal edits   (nano-model, pay per use)
-#   /oc-go  writing and judgement              (go-model, Go allowance)
+# Two tiers, picked by the comment, both on Zen (pay per use, the credit
+# balance). Cost first: this is not the workhorse team.
+#   /oc     small, mechanical, literal edits   (cheap-model: free)
+#   /oc-go  writing, judgement, comprehension  (smart-model: cents a run)
+# Why these two, and what to try if one stops answering: the model roster in
+# the ai-memory-bank repo, docs/model-routing.md.
 #
 # Only the repo OWNER's comments start it, so no visitor can spend the
-# allowance.
+# balance.
 #
 # Call it from a repo's .github/workflows/opencode.yml. The trigger stays in
 # the caller, and issue_comment always runs the DEFAULT branch's copy, so a
@@ -30,12 +33,17 @@ name: opencode-agent
 on:
   workflow_call:
     inputs:
-      nano-model:
+      # Free, and Zen lists it as not used for training (30-day retention),
+      # so it is safe on private repos. If its free period ends, the paid
+      # opencode/muse-ember-1.1 is the cheapest paid model in the catalogue.
+      cheap-model:
         type: string
-        default: opencode/gpt-5-nano
-      go-model:
+        default: opencode/muse-ember-1.1-free
+      # $0.10 in / $0.50 out per 1M tokens on Zen (2026-12-22): cheaper than
+      # gpt-5.4-nano, and the model that landed the docs rewrites nano failed.
+      smart-model:
         type: string
-        default: opencode-go/gpt-6-luna
+        default: opencode/gpt-6-luna
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -53,7 +61,7 @@ env:
   OPENCODE_VERSION: "1.19.6"
 
 jobs:
-  nano:
+  cheap:
     if: |
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.comment.body, '/oc') &&
@@ -78,9 +86,9 @@ jobs:
         run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: ${{ inputs.nano-model }}
+          MODEL: ${{ inputs.cheap-model }}
 
-  go:
+  smart:
     if: |
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.comment.body, '/oc-go')
@@ -104,5 +112,4 @@ jobs:
         run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          MODEL: ${{ inputs.go-model }}
+          MODEL: ${{ inputs.smart-model }}

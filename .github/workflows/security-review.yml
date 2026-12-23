@@ -28,9 +28,10 @@ name: security-review
 on:
   workflow_call:
     inputs:
+      # Zen, pay per use: the comprehension tier (opencode-agent.yml says why).
       model:
         type: string
-        default: opencode-go/gpt-6-luna
+        default: opencode/gpt-6-luna
       opencode-version:
         type: string
         default: "1.19.6"
@@ -79,7 +80,6 @@ jobs:
         run: opencode github run
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           USE_GITHUB_TOKEN: "true"
           MODEL: ${{ inputs.model }}
