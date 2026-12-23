@@ -4,6 +4,8 @@
     python tools/adopt.py <repo-path> --check    report only, exit 1 if not adopted
     python tools/adopt.py <repo-path> --pr       adopt on a branch, open a PR, and
                                                  turn on auto-merge (clean tree only)
+    python tools/adopt.py --resync-all           re-sync every iasolb repo carrying
+                                                 the shared config (no repo path)
 
 Adopting does, in order:
   1. copies dev-kit's ruff.toml into the repo (byte-identical);
@@ -45,10 +47,13 @@ Exit codes: 0 adopted and clean (or --full finished its phase), 1 not clean
 from __future__ import annotations
 
 import argparse
+import base64
+import json
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -293,22 +298,32 @@ def adopt_with_pr(
     title: str = PR_TITLE,
     body: str = PR_BODY,
     work: Callable[[Path], int] | None = None,
+    outcome: dict[str, str] | None = None,
 ) -> int:
     if git(repo, "status", "--porcelain").stdout.strip():
         print(f"{repo.name}: working tree not clean, refusing", file=sys.stderr)
+        if outcome is not None:
+            outcome["status"] = "failed: status: working tree not clean"
         return 2
     base = default_branch(repo)
     before = noqa_count(repo)
-    if git(repo, "checkout", "-B", branch).returncode:
+    checkout = git(repo, "checkout", "-B", branch)
+    if checkout.returncode:
         print(f"{repo.name}: could not create branch {branch}", file=sys.stderr)
+        if outcome is not None:
+            outcome["status"] = f"failed: checkout {branch}: {checkout.stderr.strip()}"
         return 1
     clean = (work or adopt)(repo)
     if clean:
         print(f"{repo.name}: not clean after adopting; no PR opened")
+        if outcome is not None:
+            outcome["status"] = "failed: adopt: not clean after adopting"
         return clean
     git(repo, "add", "-A")
     if git(repo, "diff", "--cached", "--quiet").returncode == 0:
         print(f"{repo.name}: already adopted, nothing to open")
+        if outcome is not None:
+            outcome["status"] = "in sync"
         git(repo, "checkout", base)
         return 0
     noqa = noqa_count(repo) - before
@@ -324,7 +339,12 @@ def adopt_with_pr(
     for name, result in steps:
         if result.returncode:
             print(f"{repo.name}: {name} FAILED: {result.stderr.strip()}")
+            if outcome is not None:
+                outcome["status"] = f"failed: {name}: {result.stderr.strip()}"
             return 1
+    if outcome is not None:
+        outcome["status"] = "opened"
+        outcome["pr"] = steps[-1][1].stdout.strip()
     print(f"{repo.name}: {steps[-1][1].stdout.strip()}")
     auto = gh(repo, "pr", "merge", branch, "--auto", "--squash", "--delete-branch")
     if auto.returncode:
@@ -375,16 +395,18 @@ def layout(repo: Path) -> str:
     return "\n".join(f"- `{t}`" for t in tops) or "- (single-directory repo)"
 
 
-def write_once(path: Path, text: str, repo: Path) -> None:
+def write_once(path: Path, text: str, repo: Path, name: str | None = None) -> None:
     if path.exists():
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    print(f"{repo.name}: wrote {path.relative_to(repo)}")
+    print(f"{name or repo.name}: wrote {path.relative_to(repo)}")
 
 
 def full_setup(repo: Path) -> int:
     clean = adopt(repo)
+    github_name = slug(repo)
+    name = github_name.split("/", 1)[-1] if github_name else repo.name
     workflows = repo / ".github" / "workflows"
     agent = workflows / "opencode.yml"
     # An inlined copy of the upstream action installs the newest CLI, and the
@@ -392,22 +414,22 @@ def full_setup(repo: Path) -> int:
     # with the caller of dev-kit's pinned workflow.
     if agent.exists() and "anomalyco/opencode/github" in agent.read_text("utf-8"):
         agent.write_text(AGENT_CALLER, encoding="utf-8")
-        print(f"{repo.name}: replaced the inlined opencode action with dev-kit's")
-    write_once(agent, AGENT_CALLER, repo)
+        print(f"{name}: replaced the inlined opencode action with dev-kit's")
+    write_once(agent, AGENT_CALLER, repo, name)
     checks = ["- `ruff check .` and `ruff format --check .`"]
     reqs = requirement_files(repo)
     if has_tests(repo) and reqs:
         tests = TESTS_CALLER.format(
             branch=default_branch(repo), requirements=" ".join(reqs)
         )
-        write_once(workflows / "tests.yml", tests, repo)
+        write_once(workflows / "tests.yml", tests, repo, name)
         checks.append("- `pytest -q`")
     elif has_tests(repo):
-        print(f"{repo.name}: has tests but no requirements*.txt; no tests caller")
+        print(f"{name}: has tests but no requirements*.txt; no tests caller")
     notes = AGENTS_TEMPLATE.format(
-        name=repo.name, checks="\n".join(checks), layout=layout(repo)
+        name=name, checks="\n".join(checks), layout=layout(repo)
     )
-    write_once(repo / "AGENTS.md", notes, repo)
+    write_once(repo / "AGENTS.md", notes, repo, name)
     return clean
 
 
@@ -466,16 +488,112 @@ def full(repo: Path, secrets_check: bool = True) -> int:
     return 0
 
 
+def resync_all() -> int:
+    listed = gh(
+        KIT,
+        "repo",
+        "list",
+        "iasolb",
+        "--limit",
+        "200",
+        "--no-archived",
+        "--json",
+        "name",
+    )
+    if listed.returncode:
+        why = listed.stderr.strip() or f"gh exited {listed.returncode}"
+        print(f"could not list iasolb repos: {why}", file=sys.stderr)
+        return 1
+    try:
+        entries = json.loads(listed.stdout or "[]")
+        names = [entry["name"] for entry in entries]
+    except (AttributeError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        print(f"could not parse repo list: {exc}", file=sys.stderr)
+        return 1
+    hashed = subprocess.run(
+        ["git", "hash-object", str(SHARED_CONFIG)],
+        cwd=KIT,
+        capture_output=True,
+        text=True,
+    )
+    local_sha = hashed.stdout.strip() if hashed.returncode == 0 else ""
+    results: list[tuple[str, str]] = []
+    failed = False
+    for name in names:
+        if name == "dev-kit":
+            continue
+        contents = gh(KIT, "api", f"repos/iasolb/{name}/contents/ruff.toml")
+        if contents.returncode:
+            if "HTTP 404" in contents.stderr:
+                continue
+            lines = [
+                line.strip() for line in contents.stderr.splitlines() if line.strip()
+            ]
+            why = lines[0] if lines else f"gh exited {contents.returncode}"
+            results.append((name, f"FAILED: could not read ruff.toml: {why}"))
+            failed = True
+            continue
+        try:
+            data = json.loads(contents.stdout)
+            decoded = base64.b64decode(data.get("content", "")).decode(
+                "utf-8", errors="replace"
+            )
+        except (AttributeError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            text = str(exc).strip()
+            why = text.splitlines()[0] if text else "unparseable response"
+            results.append((name, f"FAILED: could not read ruff.toml: {why}"))
+            failed = True
+            continue
+        if "Canonical copy: iasolb/dev-kit" not in decoded:
+            continue
+        if local_sha and data.get("sha") == local_sha:
+            results.append((name, "in sync"))
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            clone = Path(tmp) / name
+            cloned = gh(Path(tmp), "repo", "clone", f"iasolb/{name}", str(clone))
+            if cloned.returncode:
+                lines = [
+                    line.strip() for line in cloned.stderr.splitlines() if line.strip()
+                ]
+                why = lines[0] if lines else f"clone exited {cloned.returncode}"
+                results.append((name, f"FAILED: clone failed: {why}"))
+                failed = True
+                continue
+            outcome: dict[str, str] = {}
+            code = adopt_with_pr(clone, outcome=outcome)
+            status = outcome.get("status", "")
+            if status == "opened":
+                results.append((name, outcome.get("pr") or "opened"))
+                continue
+            if status == "in sync":
+                results.append((name, "in sync"))
+                continue
+            failed = True
+            why = status.removeprefix("failed:").strip()
+            if not why:
+                why = f"adopt_with_pr exited {code}"
+            results.append((name, f"FAILED: {why}"))
+    for name, status in results:
+        print(f"{name}: {status}")
+    return 1 if failed else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("repo", type=Path)
+    parser.add_argument("repo", type=Path, nargs="?")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--pr", action="store_true")
     mode.add_argument("--full", action="store_true")
+    mode.add_argument("--resync-all", action="store_true")
     # For a caller that may not run `gh secret` (a permission rule denies it).
     parser.add_argument("--no-secrets", action="store_true")
     args = parser.parse_args()
+    if args.resync_all:  # --resync-all
+        return resync_all()
+    if args.repo is None:
+        parser.error("repo is required unless --resync-all is given")
     repo = args.repo.resolve()
     if not (repo / ".git").exists():
         print(f"{repo}: not a git repository", file=sys.stderr)
