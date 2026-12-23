@@ -1,5 +1,6 @@
 # Reusable lint: ruff check and ruff format --check, with the project's own
-# ruff.toml (a copy of dev-kit's, written by tools/adopt.py).
+# ruff.toml (a copy of dev-kit's, written by tools/adopt.py), then the
+# hard-coded path scan (tools/path-literals.py).
 #
 # Call it from a repo's .github/workflows/lint.yml:
 #
@@ -53,3 +54,25 @@ jobs:
 
       - name: Format
         run: ruff format --check .
+
+      # Hard-coded home-folder paths (code that only works on one machine).
+      # A repo opts in to FAILING by having .path-literals.toml, which
+      # declares its legitimate exceptions; without it, hits are warnings,
+      # so a new check never turns every repo red at once. A bad declaration
+      # or a scan that could not run (exit 2) fails either way.
+      - name: Hard-coded paths
+        run: |
+          kit="$RUNNER_TEMP/kit"
+          mkdir -p "$kit/tools" "$kit/dotfiles"
+          curl -fsSL "$KIT_RAW/tools/path-literals.py" -o "$kit/tools/path-literals.py"
+          curl -fsSL "$KIT_RAW/dotfiles/env.example" -o "$kit/dotfiles/env.example"
+          rc=0
+          python "$kit/tools/path-literals.py" --root . --github || rc=$?
+          if [ "$rc" -eq 2 ] || { [ "$rc" -ne 0 ] && [ -f .path-literals.toml ]; }; then
+            exit "$rc"
+          fi
+          if [ "$rc" -ne 0 ]; then
+            echo "::notice::No .path-literals.toml, so hard-coded paths are warnings here. Add one to make them fail."
+          fi
+        env:
+          KIT_RAW: https://raw.githubusercontent.com/iasolb/dev-kit/main
