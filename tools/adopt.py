@@ -536,6 +536,50 @@ def on_default(repo: Path, name: str, path: Path) -> bool:
     return out.returncode == 0
 
 
+def test_checks(text: str) -> list[str]:
+    """Check names a tests workflow's jobs report.
+
+    The shared caller reports one check, `test / test`. A repo's own
+    workflow reports one check per job, named by the job's `name:` when
+    it has one, else by the job id. Parsed from the text only: job ids
+    sit one indent level under `jobs:`, a job's own `name:` one level
+    deeper than its id.
+    """
+    if "iasolb/dev-kit/.github/workflows/python-ci.yml" in text:
+        return ["test / test"]
+    names: list[str] = []
+    jobs_indent: int | None = None
+    job_indent: int | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if jobs_indent is None:
+            if stripped == "jobs:":
+                jobs_indent = indent
+            continue
+        if indent <= jobs_indent:
+            break
+        if job_indent is None:
+            job_indent = indent
+        if indent == job_indent and stripped.endswith(":"):
+            names.append(stripped[:-1].strip().strip("'\""))
+        elif (
+            names
+            and indent == job_indent + (job_indent - jobs_indent)
+            and stripped.startswith("name:")
+        ):
+            value = stripped[len("name:") :].strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+                value = value[1:-1]
+            elif " #" in value:
+                value = value.split(" #", 1)[0].strip()
+            if value:
+                names[-1] = value
+    return names
+
+
 def full(repo: Path, secrets_check: bool = True) -> int:
     name = slug(repo)
     if not name:
@@ -566,8 +610,9 @@ def full(repo: Path, secrets_check: bool = True) -> int:
         return adopt_with_pr(repo, FULL_BRANCH, FULL_TITLE, FULL_BODY, full_setup)
 
     wanted = ["lint / lint"]
-    if on_default(repo, name, Path(".github/workflows/tests.yml")):
-        wanted.append("test / test")
+    tests_workflow = Path(".github/workflows/tests.yml")
+    if on_default(repo, name, tests_workflow):
+        wanted.extend(test_checks((repo / tests_workflow).read_text(encoding="utf-8")))
     protect = subprocess.run(
         [sys.executable, str(KIT / "tools" / "protect.py"), name, "--checks", *wanted]
     )
