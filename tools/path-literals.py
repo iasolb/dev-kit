@@ -21,8 +21,10 @@ setting in ``dotfiles/env.example`` covers it. Suggestions match on
 distinctive words from a path setting's placeholder and comment (for
 example an ``ai-memory-bank`` tail suggests ``REPO_PATH``), preferring
 the scanned repo's ``dotfiles/env.example`` and falling back to this
-script's own copy. The scanner does not scan itself, because its pattern
-definitions and self-test cases contain the very spellings it looks for.
+script's own copy. The scanner scans its own file like any other: its
+self-test fixtures are made-up home paths, so dev-kit's .path-literals.toml
+skips it. (Skipping itself by ``__file__`` gave different answers run in
+place and run from a downloaded copy, as CI does.)
 
 A repo may declare legitimate hits in ``.path-literals.toml`` at its
 root. ``[skip] paths`` are ``fnmatch`` globs matched against the whole
@@ -348,7 +350,6 @@ def scan(root: Path, *, github: bool = False, verbose: bool = False) -> int:
             return 2
     level = "error" if has_declaration else "warning"
     hints = load_hints(top)
-    self_path = Path(__file__).resolve()
     hits = 0
     allowed = 0
     skipped = 0
@@ -361,8 +362,6 @@ def scan(root: Path, *, github: bool = False, verbose: bool = False) -> int:
         if rel_posix == DECLARATION_NAME:
             continue
         path = top / rel
-        if path.resolve() == self_path:
-            continue
         matched_skips = [
             index
             for index, glob in enumerate(declaration.skip_paths)
