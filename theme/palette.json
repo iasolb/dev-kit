@@ -1,0 +1,29 @@
+{
+  "name": "Purple Sketchbook",
+  "font": {
+    "terminal": "Comic Mono",
+    "terminalPostScript": "ComicMono"
+  },
+  "terminal": {
+    "background": "#1A1522",
+    "foreground": "#EFE8FA",
+    "cursorColor": "#7C4DCC",
+    "selectionBackground": "#4A3A66",
+    "black": "#1A1522",
+    "red": "#E0637A",
+    "green": "#7BC98A",
+    "yellow": "#E8C06A",
+    "blue": "#8A9BF0",
+    "purple": "#B98AF0",
+    "cyan": "#7FCFD9",
+    "white": "#D9CFEA",
+    "brightBlack": "#6B5F80",
+    "brightRed": "#F08A9C",
+    "brightGreen": "#9ADBA6",
+    "brightYellow": "#F2D58F",
+    "brightBlue": "#A9B6F7",
+    "brightPurple": "#CFA9F7",
+    "brightCyan": "#A0E0E8",
+    "brightWhite": "#FFFFFF"
+  }
+}

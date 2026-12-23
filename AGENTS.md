@@ -14,4 +14,5 @@ to this repo; keep it short and true.
 - `bench/`
 - `dotfiles/`
 - `scripts/`
+- `theme/`: every look-and-feel file; colors come from `theme/palette.json`
 - `tools/`
