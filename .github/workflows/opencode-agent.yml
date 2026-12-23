@@ -40,6 +40,11 @@ on:
       OPENCODE_API_KEY:
         required: true
 
+# How every agent works (scope, verifying, git, PR body, safety). Installed as
+# opencode's global AGENTS.md; a repo's own AGENTS.md still loads on top.
+env:
+  CONDUCT_URL: https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/conduct.md
+
 jobs:
   nano:
     if: |
@@ -55,6 +60,10 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Install agent conduct
+        run: |
+          mkdir -p "$HOME/.config/opencode"
+          curl -fsSL "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
       - uses: anomalyco/opencode/github@latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -74,6 +83,10 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Install agent conduct
+        run: |
+          mkdir -p "$HOME/.config/opencode"
+          curl -fsSL "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
       - uses: anomalyco/opencode/github@latest
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}

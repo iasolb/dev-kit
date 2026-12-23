@@ -16,7 +16,10 @@ Adopting does, in order:
   6. copies dev-kit's gitattributes in as .gitattributes when the repo has
      none, so GitHub detects every language and line endings stay LF (Ian,
      2026-12-22: every repo, every environment, at initial setup). A repo's
-     own .gitattributes is kept, and --check reports only when there is none.
+     own .gitattributes is kept, and --check reports only when there is none;
+  7. writes .github/workflows/security-review.yml, a caller of dev-kit's
+     security review, which comments once on every new pull request
+     (needs the OPENCODE_API_KEY repository secret).
 
 It ends by running the same two checks CI runs; the exit code is theirs.
 Exit codes: 0 adopted and clean, 1 not clean (or --check found drift),
@@ -48,6 +51,23 @@ on:
 jobs:
   lint:
     uses: iasolb/dev-kit/.github/workflows/lint.yml@main
+"""
+
+SECURITY_CALLER = """\
+name: Security review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+jobs:
+  review:
+    uses: iasolb/dev-kit/.github/workflows/security-review.yml@main
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    secrets: inherit
 """
 
 
@@ -112,6 +132,8 @@ def check(repo: Path) -> int:
         problems.append("ruff.toml differs from dev-kit's")
     if not (repo / ".github" / "workflows" / "lint.yml").exists():
         problems.append("no .github/workflows/lint.yml")
+    if not (repo / ".github" / "workflows" / "security-review.yml").exists():
+        problems.append("no .github/workflows/security-review.yml")
     if not (repo / ".gitattributes").exists():
         problems.append("no .gitattributes (adopt copies dev-kit's gitattributes)")
     if ruff(repo, "check", ".", show=False) != 0:
@@ -135,6 +157,10 @@ def adopt(repo: Path) -> int:
     if not caller.exists():
         caller.parent.mkdir(parents=True, exist_ok=True)
         caller.write_text(CALLER.format(branch=default_branch(repo)), encoding="utf-8")
+    security = caller.parent / "security-review.yml"
+    if not security.exists():
+        security.write_text(SECURITY_CALLER, encoding="utf-8")
+        print(f"{repo.name}: wrote the security review caller")
     attributes = repo / ".gitattributes"
     if not attributes.exists():
         shutil.copyfile(SHARED_ATTRIBUTES, attributes)
@@ -168,6 +194,8 @@ Puts this repo on the shared lint setup from iasolb/dev-kit:
 (check: `lint / lint`)
 - `.gitattributes` from dev-kit when the repo had none: LF line endings, and \
 SQL, TOML, YAML, JSON and Markdown counted in GitHub's language bar
+- `.github/workflows/security-review.yml`, calling dev-kit's security review, \
+which comments once on each new pull request
 - `ruff check --fix` and `ruff format` applied across the code
 - {noqa} `# noqa` comment(s) on legacy violations ruff cannot fix safely, so \
 new code is held to the rules from today

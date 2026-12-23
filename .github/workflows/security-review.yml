@@ -1,0 +1,78 @@
+# Reusable security review: when a pull request opens, an opencode agent reads
+# the diff against dev-kit's agents/security-review.md and posts ONE comment.
+# Its first line is machine-read:
+#   security-review: clean
+#   security-review: findings critical=<n> high=<n> medium=<n>
+# Docs: https://opencode.ai/docs/github/ (pull_request events, `prompt`,
+# `use_github_token`; read 2026-12-22).
+#
+# Advisory, not a required check: the agent comments, it cannot fail the job.
+# Read-only on code; its only write is the comment.
+#
+# Caller, in a repo's .github/workflows/security-review.yml (tools/adopt.py
+# writes it). Not on `synchronize`, so it runs once per PR, not per push:
+#
+#   on:
+#     pull_request:
+#       types: [opened, reopened, ready_for_review]
+#   jobs:
+#     review:
+#       uses: iasolb/dev-kit/.github/workflows/security-review.yml@main
+#       permissions:
+#         contents: read
+#         pull-requests: read
+#         issues: write
+#       secrets: inherit
+name: security-review
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: opencode-go/gpt-6-luna
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+
+jobs:
+  review:
+    # Skip drafts, and PRs from forks: a fork gets no secrets, so it would only
+    # fail noisily.
+    if: |
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The review instructions load as opencode's GLOBAL AGENTS.md, outside
+      # the workspace, so the PR under review cannot edit or shadow them.
+      - name: Install review instructions
+        run: |
+          mkdir -p "$HOME/.config/opencode"
+          curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/security-review.md \
+            -o "$HOME/.config/opencode/AGENTS.md"
+      - uses: anomalyco/opencode/github@latest
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          # The PR is what is under review, so nothing in it may become an
+          # instruction: no project AGENTS.md, opencode.json, CLAUDE.md or
+          # .claude skills from the checked-out tree.
+          OPENCODE_DISABLE_PROJECT_CONFIG: "1"
+          OPENCODE_DISABLE_CLAUDE_CODE: "1"
+        with:
+          model: ${{ inputs.model }}
+          use_github_token: true
+          prompt: |
+            Run the security review your global instructions define on this
+            pull request. The base branch is `${{ github.event.pull_request.base.ref }}`.
+            Post exactly one comment in the output format those instructions give.

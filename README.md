@@ -12,13 +12,17 @@ dev-kit/
 ├── tools/
 │   ├── adopt.py                   # put a repo on the shared lint setup (or --check it)
 │   └── protect.py                 # protect a repo's default branch with the baseline
+├── agents/
+│   ├── conduct.md                 # how every opencode agent works (loaded by opencode-agent.yml)
+│   └── security-review.md         # the PR security reviewer's instructions
 ├── dotfiles/.vscode/settings.json # ruff formats and fixes on save
 ├── scripts/                       # small shell and PowerShell helpers
 ├── nvim/                          # submodule -> iasolb/nvim (Neovim config)
 └── .github/workflows/
     ├── lint.yml                   # reusable: ruff check + ruff format --check
     ├── python-ci.yml              # reusable: install, audit, build, services, pytest, browser
-    └── opencode-agent.yml         # reusable: /oc and /oc-go comments run the opencode agent
+    ├── opencode-agent.yml         # reusable: /oc and /oc-go comments run the opencode agent
+    └── security-review.yml        # reusable: one security comment on each new PR
 ```
 
 ## Rules
@@ -100,4 +104,15 @@ Every input and its default is at the top of
 
 The opencode agent, in `.github/workflows/opencode.yml`: the caller is in the
 header of [`opencode-agent.yml`](.github/workflows/opencode-agent.yml). It
-needs an `OPENCODE_API_KEY` repository secret.
+needs an `OPENCODE_API_KEY` repository secret. Every run loads
+[`agents/conduct.md`](agents/conduct.md) as opencode's global `AGENTS.md`
+(scope, verifying, git, PR body, safety); a repo's own `AGENTS.md` adds to it.
+
+The security review, in `.github/workflows/security-review.yml` (`adopt.py`
+writes it; the caller is also in the header of
+[`security-review.yml`](.github/workflows/security-review.yml)). On each new,
+non-draft pull request it reads the diff against
+[`agents/security-review.md`](agents/security-review.md) and posts one comment
+whose first line is machine-readable: `security-review: clean` or
+`security-review: findings critical=<n> high=<n> medium=<n>`. Advisory, not a
+required check. Same `OPENCODE_API_KEY` secret; runs on the Go model.
