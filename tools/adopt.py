@@ -421,13 +421,16 @@ def on_default(repo: Path, name: str, path: Path) -> bool:
     return out.returncode == 0
 
 
-def full(repo: Path) -> int:
+def full(repo: Path, secrets_check: bool = True) -> int:
     name = slug(repo)
     if not name:
         print(f"{repo.name}: no GitHub remote gh can read", file=sys.stderr)
         return 2
-    secrets = gh(repo, "secret", "list", "--json", "name", "--jq", ".[].name")
-    if secrets.returncode:
+    if not secrets_check:
+        print(f"{repo.name}: OPENCODE_API_KEY secret NOT CHECKED (--no-secrets)")
+    elif (
+        secrets := gh(repo, "secret", "list", "--json", "name", "--jq", ".[].name")
+    ).returncode:
         print(f"{repo.name}: could NOT read repository secrets")
     elif "OPENCODE_API_KEY" not in secrets.stdout.split():
         print(
@@ -470,6 +473,8 @@ def main() -> int:
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--pr", action="store_true")
     mode.add_argument("--full", action="store_true")
+    # For a caller that may not run `gh secret` (a permission rule denies it).
+    parser.add_argument("--no-secrets", action="store_true")
     args = parser.parse_args()
     repo = args.repo.resolve()
     if not (repo / ".git").exists():
@@ -478,7 +483,7 @@ def main() -> int:
     if args.check:
         return check(repo)
     if args.full:
-        return full(repo)
+        return full(repo, secrets_check=not args.no_secrets)
     return adopt_with_pr(repo) if args.pr else adopt(repo)
 
 
