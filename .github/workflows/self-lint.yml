@@ -23,6 +23,19 @@ jobs:
           persist-credentials: false
       - run: bash tools/test-opencode-run.sh
 
+  # The settings loader every shell sources (dotfiles/env.sh, env.ps1).
+  env-loader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install --quiet pytest
+      - run: python3 -m pytest dotfiles/test_env_loader.py -q
+
   # bypass.toml decides who skips which gate in every repo, so a bad rule or
   # a broken checker must go red here, before it is live on main.
   bypass-rules:
