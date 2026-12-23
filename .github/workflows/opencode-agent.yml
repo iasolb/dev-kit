@@ -6,7 +6,8 @@
 # balance). Cost first: this is not the workhorse team.
 #   /oc     small, mechanical, literal edits   (cheap-model: free)
 #   /oc-go  writing, judgement, comprehension  (smart-model: cents a run)
-#   Either one plus model=opencode/<id> runs that model for this order only.
+#   Either one plus model=opencode/<id> runs that model for this order only,
+#   with no fallback: the owner's pick is final.
 # Why these two, and what to try if one stops answering: the model roster in
 # the ai-memory-bank repo, docs/model-routing.md.
 #
@@ -40,13 +41,15 @@ on:
       cheap-model:
         type: string
         default: opencode/muse-ember-1.1-free
-      # The comprehension tier (/oc-go) is Luna (Ian, 2026-12-23). gpt-6-luna,
-      # $0.10 / $0.50 per 1M, private-safe on Zen. claude-haiku-5-5 (same
-      # price) stays available as an alternative; neither is preferred by
-      # default without a measured reason.
       smart-model:
         type: string
-        default: opencode/gpt-6-luna
+        default: opencode/muse-ember-1.1-free
+      # Ian's ranking, 2026-12-23: 1. free when available, 2. Haiku,
+      # 3. Luna, 4. look for another cheap model. When the first pick hits
+      # a usage limit, tools/opencode-run.sh moves down this list.
+      fallback-models:
+        type: string
+        default: opencode/claude-haiku-5-5 opencode/gpt-6-luna
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -60,6 +63,7 @@ on:
 # run failed. 1.19.6 is the last 1.x. Move the pin only to a version whose
 # `opencode --help` lists `github`.
 env:
+  KIT_RAW: https://raw.githubusercontent.com/iasolb/dev-kit/main
   CONDUCT_URL: https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/conduct.md
   OPENCODE_VERSION: "1.19.6"
 
@@ -90,13 +94,15 @@ jobs:
       - name: Run the agent
         run: |
           pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
-          if [ -n "$pick" ]; then MODEL="$pick"; fi
-          echo "Model: $MODEL"
-          MODEL="$MODEL" opencode github run
+          if [ -n "$pick" ]; then MODEL="$pick"; FALLBACK_MODELS=""; fi
+          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          chmod +x "$RUNNER_TEMP/opencode-run.sh"
+          MODEL="$MODEL" FALLBACK_MODELS="$FALLBACK_MODELS" "$RUNNER_TEMP/opencode-run.sh"
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           COMMENT: ${{ github.event.comment.body }}
           MODEL: ${{ inputs.cheap-model }}
+          FALLBACK_MODELS: ${{ inputs.fallback-models }}
 
   smart:
     if: |
@@ -122,10 +128,12 @@ jobs:
       - name: Run the agent
         run: |
           pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
-          if [ -n "$pick" ]; then MODEL="$pick"; fi
-          echo "Model: $MODEL"
-          MODEL="$MODEL" opencode github run
+          if [ -n "$pick" ]; then MODEL="$pick"; FALLBACK_MODELS=""; fi
+          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          chmod +x "$RUNNER_TEMP/opencode-run.sh"
+          MODEL="$MODEL" FALLBACK_MODELS="$FALLBACK_MODELS" "$RUNNER_TEMP/opencode-run.sh"
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           COMMENT: ${{ github.event.comment.body }}
           MODEL: ${{ inputs.smart-model }}
+          FALLBACK_MODELS: ${{ inputs.fallback-models }}
