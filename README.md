@@ -39,6 +39,9 @@ dev-kit/
 - A project never copies a shared workflow. It keeps a short caller that
   points here, so a fix lands everywhere at once.
 - Machine-specific overrides stay out of git.
+- **Setting names:** `dotfiles/env.example` is the one home for every
+  setting name (paths, URLs, secrets by keychain reference, and settings);
+  each machine copies it to an untracked config and fills in real values.
 
 ## Linting a repo
 
