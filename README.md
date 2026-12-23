@@ -43,6 +43,25 @@ dev-kit/
   setting name (paths, URLs, secrets by keychain reference, and settings);
   each machine copies it to an untracked config and fills in real values.
 
+## Loading settings
+
+Each machine's values live in an untracked config (default
+`~/.claude/workbench.conf`, or `$WORKBENCH_CONF`). Add one line to the shell
+profile to export them as environment variables:
+
+```sh
+. <dev-kit>/dotfiles/env.sh        # ~/.zshrc or ~/.bashrc
+```
+
+```powershell
+. <dev-kit>\dotfiles\env.ps1       # PowerShell profile
+```
+
+The loader exports only the names listed in `dotfiles/env.example`, prints one
+warning line per mismatch, and never runs a value. Secrets are not exported:
+`NAME_REF=keychain:<item>` lines are resolved on demand by a separate tool, so
+they never sit in every shell's environment.
+
 ## Linting a repo
 
 ```
