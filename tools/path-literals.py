@@ -1,6 +1,6 @@
 """Report hard-coded machine-specific absolute paths in a repo.
 
-    python tools/path-literals.py [--root <dir>] [--verbose] [--github]
+    python tools/path-literals.py [--root <dir>] [--verbose] [--github] [--prune]
     python tools/path-literals.py --self-test
 
 Scans the repo's tracked text files (``git ls-files``). ``--root`` picks
@@ -42,6 +42,9 @@ The scan ends with ``<N> hard-coded path(s) found, <A> allowed, <S>
 file(s) skipped by .path-literals.toml``, or with ``no
 .path-literals.toml`` in place of the last part when that file is absent,
 so "nothing was skipped" reads differently from "everything was skipped".
+With ``--prune``, the unused ``[[allow]]`` entries are deleted from the
+declaration file, the count is printed, and the repo is scanned again;
+unused ``[skip]`` globs are left in place and still reported.
 
 With ``--github`` each hit and each unused entry prints as a GitHub
 annotation, ``::error file=<rel>,line=<n>::hard-coded path <path>`` plus
@@ -209,6 +212,66 @@ def load_declaration(path: Path) -> Declaration:
     return _declaration_from_data(data)
 
 
+def prune_declaration(text: str, unused: set[tuple[str, str]]) -> str:
+    """Return ``text`` without the ``[[allow]]`` blocks named in ``unused``.
+
+    Each pair is a ``(file, path)`` value matched as parsed by ``tomllib``,
+    so backslashes in a path compare by value rather than by raw spelling.
+    A removed block takes the one blank line after it with it (when there
+    is one). A comment line of the form ``# <token>`` that, after the
+    removals, is no longer followed by an ``[[allow]]`` line is removed as
+    well, together with the one blank line after it (when there is one).
+    Every other line is kept byte for byte.
+    """
+    lines = text.splitlines(keepends=True)
+    kept: list[str] = []
+    index = 0
+    while index < len(lines):
+        if lines[index].strip() != "[[allow]]":
+            kept.append(lines[index])
+            index += 1
+            continue
+        end = index + 1
+        while end < len(lines):
+            stripped = lines[end].strip()
+            if not stripped or stripped.startswith("[") or stripped.startswith("#"):
+                break
+            end += 1
+        pair: tuple[str, str] | None = None
+        try:
+            data = tomllib.loads("".join(lines[index:end]))
+        except tomllib.TOMLDecodeError:
+            data = {}
+        allow = data.get("allow") if isinstance(data, dict) else None
+        if isinstance(allow, list) and allow and isinstance(allow[0], dict):
+            file_value = allow[0].get("file")
+            path_value = allow[0].get("path")
+            if isinstance(file_value, str) and isinstance(path_value, str):
+                pair = (file_value, path_value)
+        if pair is None or pair not in unused:
+            kept.extend(lines[index:end])
+            index = end
+            continue
+        index = end
+        if index < len(lines) and not lines[index].strip():
+            index += 1
+    result: list[str] = []
+    index = 0
+    while index < len(kept):
+        if re.fullmatch(r"# \S+", kept[index].strip()):
+            following = index + 1
+            while following < len(kept) and not kept[following].strip():
+                following += 1
+            if following >= len(kept) or kept[following].strip() != "[[allow]]":
+                index += 1
+                if index < len(kept) and not kept[index].strip():
+                    index += 1
+                continue
+        result.append(kept[index])
+        index += 1
+    return "".join(result)
+
+
 def parse_env_hints(text: str) -> dict[str, tuple[str, ...]]:
     """Map path setting names to distinctive placeholder/comment words."""
     hints: dict[str, tuple[str, ...]] = {}
@@ -327,7 +390,9 @@ def load_hints(root: Path) -> dict[str, tuple[str, ...]]:
     return {}
 
 
-def scan(root: Path, *, github: bool = False, verbose: bool = False) -> int:
+def scan(
+    root: Path, *, github: bool = False, verbose: bool = False, prune: bool = False
+) -> int:
     top = repo_top(root)
     if top is None:
         print(f"{root}: could not scan (not a git repository)", file=sys.stderr)
@@ -441,6 +506,17 @@ def scan(root: Path, *, github: bool = False, verbose: bool = False) -> int:
     else:
         tail = f"no {DECLARATION_NAME}"
     print(f"{hits} hard-coded path(s) found, {allowed} allowed, {tail}")
+    if prune and unused_allows:
+        text = declaration_path.read_text(encoding="utf-8")
+        pruned = prune_declaration(
+            text, {(entry.file, entry.path) for entry in unused_allows}
+        )
+        tomllib.loads(pruned)
+        declaration_path.write_text(pruned, encoding="utf-8")
+        print(
+            f"pruned {len(unused_allows)} unused allow entries from {DECLARATION_NAME}"
+        )
+        return scan(root, github=github, verbose=False)
     return 1 if hits or unused_allows or unused_skips else 0
 
 
@@ -801,6 +877,98 @@ def _integration_cases() -> list[tuple[str, bool, str]]:
                 in out,
                 f"exit={result.returncode} output={out!r}",
             )
+
+            prune_text = (
+                "# a comment with spaces stays\n"
+                "[skip]\n"
+                'paths = ["data/*.csv"]\n'
+                "\n"
+                "# tools/x.py\n"
+                "[[allow]]\n"
+                'file = "tools/x.py"\n'
+                'path = "/home/bob/fixture/notes.txt"\n'
+                'reason = "self-test fixture"\n'
+                "\n"
+                "# tools/y.py\n"
+                "[[allow]]\n"
+                'file = "tools/y.py"\n'
+                'path = "/home/bob/fixture/kept.txt"\n'
+                'reason = "self-test fixture"\n'
+            )
+            pruned = prune_declaration(
+                prune_text, {("tools/x.py", "/home/bob/fixture/notes.txt")}
+            )
+            record(
+                "prune_declaration removes a block named in unused "
+                "and keeps a block that is not",
+                "/home/bob/fixture/notes.txt" not in pruned
+                and 'file = "tools/x.py"' not in pruned
+                and 'file = "tools/y.py"' in pruned
+                and "/home/bob/fixture/kept.txt" in pruned
+                and "[skip]" in pruned,
+                f"pruned={pruned!r}",
+            )
+            record(
+                "prune_declaration removes a # tools/x.py comment line "
+                "whose only block was removed, and keeps a # tools/y.py "
+                "comment line that still has a block under it",
+                "# tools/x.py" not in pruned and "# tools/y.py" in pruned,
+                f"pruned={pruned!r}",
+            )
+
+            backslash_text = (
+                "[[allow]]\n"
+                'file = "tools/z.py"\n'
+                'path = "C:\\\\Users\\\\bob\\\\x"\n'
+                'reason = "self-test fixture"\n'
+            )
+            backslash_pruned = prune_declaration(
+                backslash_text, {("tools/z.py", r"C:\Users\bob\x")}
+            )
+            record(
+                "prune_declaration matches a path containing backslashes "
+                "by its parsed value",
+                "tools/z.py" not in backslash_pruned
+                and "Users" not in backslash_pruned,
+                f"pruned={backslash_pruned!r}",
+            )
+
+            try:
+                tomllib.loads(pruned)
+                tomllib.loads(backslash_pruned)
+                parses = True
+            except tomllib.TOMLDecodeError:
+                parses = False
+            record(
+                "prune_declaration output parses with tomllib.loads",
+                parses,
+                f"pruned={pruned!r} backslash_pruned={backslash_pruned!r}",
+            )
+
+            repo = _tracked_repo(
+                parent,
+                "unused-allow-prune",
+                {
+                    "code.py": "x = 1\n",
+                    DECLARATION_NAME: (
+                        "[[allow]]\n"
+                        'file = "code.py"\n'
+                        'path = "/home/bob/fixture/notes.txt"\n'
+                        'reason = "self-test fixture"\n'
+                    ),
+                },
+            )
+            result = _cli_scan(repo, "--prune")
+            out = result.stdout + result.stderr
+            declaration_after = (repo / DECLARATION_NAME).read_text(encoding="utf-8")
+            record(
+                "--prune exits 0 and removes the unused allow entry",
+                result.returncode == 0
+                and "/home/bob/fixture/notes.txt" not in declaration_after
+                and ("pruned 1 unused allow entries from .path-literals.toml" in out),
+                f"exit={result.returncode} output={out!r} "
+                f"declaration={declaration_after!r}",
+            )
     except (OSError, subprocess.CalledProcessError) as exc:
         record("throwaway git repo cases run", False, f"{type(exc).__name__}: {exc}")
     return cases
@@ -851,6 +1019,11 @@ def main() -> int:
         action="store_true",
         help="print hits and unused entries as GitHub annotations",
     )
+    parser.add_argument(
+        "--prune",
+        action="store_true",
+        help="delete unused [[allow]] entries from the declaration, then rescan",
+    )
     args = parser.parse_args()
     if args.self_test:
         return self_test()
@@ -859,11 +1032,11 @@ def main() -> int:
         if not root.is_dir():
             print(f"{root}: could not scan (not a directory)", file=sys.stderr)
             return 2
-        return scan(root, github=args.github, verbose=args.verbose)
+        return scan(root, github=args.github, verbose=args.verbose, prune=args.prune)
     cwd = Path.cwd().resolve()
     if repo_top(cwd) is not None:
-        return scan(cwd, github=args.github, verbose=args.verbose)
-    return scan(KIT, github=args.github, verbose=args.verbose)
+        return scan(cwd, github=args.github, verbose=args.verbose, prune=args.prune)
+    return scan(KIT, github=args.github, verbose=args.verbose, prune=args.prune)
 
 
 if __name__ == "__main__":
