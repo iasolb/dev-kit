@@ -43,7 +43,7 @@ jobs:
             exit 1
           fi
           shared="$RUNNER_TEMP/ruff.toml"
-          if ! curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/ruff.toml -o "$shared"; then
+          if ! curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://raw.githubusercontent.com/iasolb/dev-kit/main/ruff.toml -o "$shared"; then
             echo "::warning file=ruff.toml::could not fetch dev-kit's ruff.toml, so drift was NOT checked."
           elif ! cmp -s ruff.toml "$shared"; then
             echo "::warning file=ruff.toml::differs from iasolb/dev-kit ruff.toml. Run dev-kit tools/adopt.py to re-sync."
@@ -64,8 +64,8 @@ jobs:
         run: |
           kit="$RUNNER_TEMP/kit"
           mkdir -p "$kit/tools" "$kit/dotfiles"
-          curl -fsSL "$KIT_RAW/tools/path-literals.py" -o "$kit/tools/path-literals.py"
-          curl -fsSL "$KIT_RAW/dotfiles/env.example" -o "$kit/dotfiles/env.example"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/path-literals.py" -o "$kit/tools/path-literals.py"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/dotfiles/env.example" -o "$kit/dotfiles/env.example"
           rc=0
           python "$kit/tools/path-literals.py" --root . --github || rc=$?
           if [ "$rc" -eq 2 ] || { [ "$rc" -ne 0 ] && [ -f .path-literals.toml ]; }; then

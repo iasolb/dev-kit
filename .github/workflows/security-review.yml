@@ -63,8 +63,8 @@ jobs:
       - name: Fetch the bypass rules
         run: |
           mkdir -p "$RUNNER_TEMP/kit/tools"
-          curl -fsSL "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
-          curl -fsSL "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
       - name: Ask whether it bypasses the security-review gate
         id: bypass
         env:
@@ -104,13 +104,13 @@ jobs:
       - name: Install review instructions
         run: |
           mkdir -p "$HOME/.config/opencode"
-          curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/security-review.md \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/security-review.md \
             -o "$HOME/.config/opencode/AGENTS.md"
       # The same three steps as anomalyco/opencode/github, with the CLI
       # version pinned: that action always installs the newest release, and
       # the 2.x CLI has no `github` subcommand (see opencode-agent.yml).
       - name: Install opencode
-        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
+        run: curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
         env:
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
@@ -124,7 +124,7 @@ jobs:
       # env is not documented to override GITHUB_* defaults.
       - name: Review
         run: |
-          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
           chmod +x "$RUNNER_TEMP/opencode-run.sh"
           GITHUB_ACTOR="$REVIEW_AS" "$RUNNER_TEMP/opencode-run.sh"
         env:
