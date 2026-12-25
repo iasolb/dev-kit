@@ -87,15 +87,15 @@ jobs:
       - name: Install agent conduct
         run: |
           mkdir -p "$HOME/.config/opencode"
-          curl -fsSL "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
       - name: Install opencode
-        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
+        run: curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
         run: |
           pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
           if [ -n "$pick" ]; then MODEL="$pick"; FALLBACK_MODELS=""; fi
-          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
           chmod +x "$RUNNER_TEMP/opencode-run.sh"
           MODEL="$MODEL" FALLBACK_MODELS="$FALLBACK_MODELS" "$RUNNER_TEMP/opencode-run.sh"
         env:
@@ -121,15 +121,15 @@ jobs:
       - name: Install agent conduct
         run: |
           mkdir -p "$HOME/.config/opencode"
-          curl -fsSL "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$CONDUCT_URL" -o "$HOME/.config/opencode/AGENTS.md"
       - name: Install opencode
-        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
+        run: curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
         run: |
           pick=$(printf '%s' "$COMMENT" | grep -oE 'model=opencode/[a-z0-9.-]+' | head -n 1 | cut -d= -f2 || true)
           if [ -n "$pick" ]; then MODEL="$pick"; FALLBACK_MODELS=""; fi
-          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
           chmod +x "$RUNNER_TEMP/opencode-run.sh"
           MODEL="$MODEL" FALLBACK_MODELS="$FALLBACK_MODELS" "$RUNNER_TEMP/opencode-run.sh"
         env:

@@ -96,8 +96,8 @@ jobs:
       - name: Fetch the bypass rules
         run: |
           mkdir -p "$RUNNER_TEMP/kit/tools"
-          curl -fsSL "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
-          curl -fsSL "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
       # Exit 2 (cannot answer) fails the step, so no auto-merge and a red job.
       - name: Ask whether it bypasses the human-merge gate
         id: bypass
@@ -163,8 +163,8 @@ jobs:
         if: steps.pr.outputs.number != ''
         run: |
           mkdir -p "$RUNNER_TEMP/kit/tools"
-          curl -fsSL "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
-          curl -fsSL "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/bypass.toml" -o "$RUNNER_TEMP/kit/bypass.toml"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/bypass.py" -o "$RUNNER_TEMP/kit/tools/bypass.py"
       - name: Ask whether it gets the agent fixer
         id: bypass
         if: steps.pr.outputs.number != ''
@@ -242,17 +242,17 @@ jobs:
       - name: Install agent conduct
         run: |
           mkdir -p "$HOME/.config/opencode"
-          curl -fsSL https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/conduct.md \
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://raw.githubusercontent.com/iasolb/dev-kit/main/agents/conduct.md \
             -o "$HOME/.config/opencode/AGENTS.md"
       # Pinned like opencode-agent.yml: the 2.x CLI has no `github` subcommand.
       - name: Install opencode
-        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
+        run: curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://opencode.ai/install | bash -s -- --version "$OPENCODE_VERSION" --no-modify-path
         env:
           OPENCODE_VERSION: ${{ inputs.opencode-version }}
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Run the agent
         run: |
-          curl -fsSL "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 "$KIT_RAW/tools/opencode-run.sh" -o "$RUNNER_TEMP/opencode-run.sh"
           chmod +x "$RUNNER_TEMP/opencode-run.sh"
           "$RUNNER_TEMP/opencode-run.sh"
         env:

@@ -54,7 +54,7 @@ jobs:
           path: devkit
           persist-credentials: false
       - name: Install opencode
-        run: curl -fsSL https://opencode.ai/install | bash -s -- --version "${{ inputs.opencode-version }}" --no-modify-path
+        run: curl -fsSL --retry 5 --retry-all-errors --retry-delay 2 https://opencode.ai/install | bash -s -- --version "${{ inputs.opencode-version }}" --no-modify-path
       - run: echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
       - name: Fixture
         run: bash devkit/bench/setup.sh "$TASK"
