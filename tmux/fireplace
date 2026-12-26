@@ -1,0 +1,41 @@
+#!/bin/sh
+# fireplace: build fireplace.c on first use (and again after it changes),
+# then run it. Any key quits.
+#
+#   fireplace                  run now
+#   fireplace --lock SOCKET    tmux's lock-command: runs only when every pane
+#                              is at a bare shell prompt, so a long job keeps
+#                              the screen live. tmux passes its own socket.
+here=$(cd "$(dirname "$0")" && pwd)
+src="$here/fireplace.c"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/dev-kit"
+bin="$cache/fireplace-$(uname -s)-$(uname -m)"
+
+if [ "$1" = "--lock" ]; then
+  socket=$2
+  shift 2
+  # Commands that count as idle: shells, plus whatever @fireplace-idle-commands adds.
+  # prefix + F sets @fireplace-force for one lock: skip the check.
+  if [ "$(tmux -S "$socket" show-options -gqv @fireplace-force)" = 1 ]; then
+    tmux -S "$socket" set-option -gu @fireplace-force
+  else
+    extra=$(tmux -S "$socket" show-options -gqv @fireplace-idle-commands)
+    idle=" zsh -zsh bash -bash sh -sh fish dash ksh tcsh login $extra "
+    for cmd in $(tmux -S "$socket" list-panes -a -F '#{pane_current_command}'); do
+      case "$idle" in
+        *" $cmd "*) ;;
+        *) exit 0 ;; # something is running: leave the screen as it is
+      esac
+    done
+  fi
+fi
+
+if [ ! -x "$bin" ] || [ "$src" -nt "$bin" ]; then
+  mkdir -p "$cache"
+  if ! cc -O2 -std=c99 -D_DARWIN_C_SOURCE -D_DEFAULT_SOURCE -o "$bin.tmp" "$src" -lm; then
+    echo "fireplace: could not build $src (needs a C compiler: cc)" >&2
+    exit 1
+  fi
+  mv "$bin.tmp" "$bin"
+fi
+exec "$bin" "$@"

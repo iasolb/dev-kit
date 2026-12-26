@@ -20,6 +20,7 @@ dev-kit/
 ├── .claude-plugin/marketplace.json # makes this repo a Claude plugin marketplace
 ├── theme/                         # ALL look and feel: palette, font, terminal setup, Claude plugin
 ├── scripts/                       # small shell and PowerShell helpers
+├── tmux/                          # the tmux config and its fireplace screensaver
 ├── nvim/                          # the Neovim config (link it to ~/.config/nvim)
 └── .github/workflows/
     ├── lint.yml                   # reusable: ruff check + ruff format --check

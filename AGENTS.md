@@ -16,4 +16,5 @@ to this repo; keep it short and true.
 - `nvim/`: the Neovim config (Lua)
 - `scripts/`
 - `theme/`: every look-and-feel file; colors come from `theme/palette.json`
+- `tmux/`: the tmux config and the fireplace screensaver (C, built on first run)
 - `tools/`
