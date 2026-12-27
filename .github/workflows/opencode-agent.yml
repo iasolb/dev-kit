@@ -84,6 +84,16 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      # A repo that pins its Python in .python-version gets that Python, so an
+      # order's scripts and tests run on what CI and the image use. The
+      # runner's own Python moves with the image: ubuntu 26.04 has no 3.12,
+      # and an order calling python3.12 went looking in /etc and stopped
+      # (EdgewaterDB issue 158, 2026-12-26). Same step in `smart`.
+      - name: Set up the repo's Python
+        if: hashFiles('.python-version') != ''
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
       - name: Install agent conduct
         run: |
           mkdir -p "$HOME/.config/opencode"
@@ -118,6 +128,11 @@ jobs:
         with:
           fetch-depth: 1
           persist-credentials: false
+      - name: Set up the repo's Python
+        if: hashFiles('.python-version') != ''
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
       - name: Install agent conduct
         run: |
           mkdir -p "$HOME/.config/opencode"
