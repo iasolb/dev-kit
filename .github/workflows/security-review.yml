@@ -41,8 +41,12 @@ on:
         type: string
         default: "1.19.6"
     secrets:
+      # Not required: runs Dependabot triggers get no repo secrets, and a
+      # required secret fails the whole call before the gate can apply the
+      # dependabot-skips-review bypass (EdgewaterDB PR 201, 2026-12-25). A
+      # missing key on any other PR still fails loudly in the Review step.
       OPENCODE_API_KEY:
-        required: true
+        required: false
 
 env:
   KIT_RAW: https://raw.githubusercontent.com/iasolb/dev-kit/main
