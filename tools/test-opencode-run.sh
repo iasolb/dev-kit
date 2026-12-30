@@ -6,6 +6,7 @@ fake="$(mktemp -d)"
 cat > "$fake/opencode" << 'EOF'
 #!/usr/bin/env bash
 echo "fake opencode, model=$MODEL"
+echo "$MODEL ${OPENCODE_CONFIG_CONTENT:-none}" >> "$RUNNER_TEMP/configs"
 case "$MODEL" in
   *-free)
     echo 'Free usage limit reached {"type":"FreeUsageLimitError"} "retry-after": "4079"'
@@ -30,6 +31,13 @@ check() {
 }
 MODEL=x/a-free FALLBACK_MODELS="x/haiku x/luna" "$here/opencode-run.sh" > /dev/null 2>&1
 check 0 $? "free hits its limit, the next model finishes"
+want='x/a-free {"small_model":"x/a-free"}
+x/haiku {"small_model":"x/haiku"}'
+if [ "$(cat "$fake/configs")" = "$want" ]; then
+  echo "PASS the title call uses the model of the run, never one opencode picks"
+else
+  echo "FAIL the title call is left to opencode: $(cat "$fake/configs")"; fails=1
+fi
 MODEL=x/a-free FALLBACK_MODELS="x/b-free" "$here/opencode-run.sh" > /dev/null 2>&1
 check 3 $? "every model limited stops with exit 3"
 MODEL=x/broken FALLBACK_MODELS="x/haiku" "$here/opencode-run.sh" > /dev/null 2>&1

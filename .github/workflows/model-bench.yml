@@ -79,6 +79,8 @@ jobs:
           fi
           start=$SECONDS
           cd work
+          # Why small_model: tools/opencode-run.sh.
+          export OPENCODE_CONFIG_CONTENT="{\"small_model\":\"$MODEL\"}"
           timeout 600 opencode run --model "$MODEL" "$prompt" > ../agent.out 2> ../agent.err || echo "agent exit $?"
           echo "BENCH-TIME|$TASK|$MODEL|$((SECONDS - start))s"
           tail -c 4000 ../agent.out
