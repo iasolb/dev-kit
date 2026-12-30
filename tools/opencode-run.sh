@@ -9,9 +9,11 @@
 #
 # Moves to the next model on (each seen in a real run log, never guessed):
 #   FreeUsageLimitError   the free model's usage limit (2026-12-23)
-# Not a move: "Model access is disabled for <model>" on an auxiliary call,
-# which a successful run printed on 2026-12-22. A paid balance running out is
-# not a move either: that is the spending cap working.
+# Not a move: a paid balance running out. That is the spending cap working.
+#
+# small_model is the run's own model. opencode titles every session with a
+# side call, and unless told it picks a model itself: gpt-5.4-nano, which is
+# not enabled here, so every run left a 403 (found 2026-12-29).
 #
 # Stops outright, exit 4, no other model (also from real logs):
 #   "): asking {"   the agent asked for a permission ("external_directory
@@ -30,7 +32,8 @@ run_one() {
   local model="$1" log="${RUNNER_TEMP:-/tmp}/opencode-run.$$.log"
   : > "$log"
   echo "::notice::Agent model: $model"
-  MODEL="$model" opencode github run > "$log" 2>&1 &
+  MODEL="$model" OPENCODE_CONFIG_CONTENT="{\"small_model\":\"$model\"}" \
+    opencode github run > "$log" 2>&1 &
   local pid=$!
   tail -n +1 -f "$log" &
   local tailer=$!
