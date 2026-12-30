@@ -32,3 +32,12 @@ change to it.
 
 Tuning the look: the `#define`s at the top of `fireplace.c`; render a test
 frame with `fireplace --ppm out.ppm --size 200x50`.
+
+## Without tmux
+
+A plain terminal can light it after 60 idle seconds at the prompt too. Copy
+the example for the machine's shell into its startup file and set `FIREPLACE`
+to this checkout. Both switch themselves off inside tmux.
+
+- zsh (the Mac): `zshrc.example` into `~/.zshrc`
+- bash (WSL on the PC): `bashrc.example` into `~/.bashrc`
