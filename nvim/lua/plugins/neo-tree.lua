@@ -17,6 +17,10 @@ return {
   ---@module 'neo-tree'
   ---@type neotree.Config
   opts = {
+    default_component_configs = {
+      -- A plain page for a type with no icon, where neo-tree would print `*`.
+      icon = { default = '\u{f15b}' },
+    },
     filesystem = {
       window = {
         mappings = {

@@ -1,4 +1,4 @@
 {
-  "editor.fontFamily": "'Comic Sans MS', 'Comic Mono', cursive",
-  "terminal.integrated.fontFamily": "'Comic Sans MS', 'Comic Mono'"
+  "editor.fontFamily": "'Comic Sans MS', 'Comic Mono Nerd Font', cursive",
+  "terminal.integrated.fontFamily": "'Comic Sans MS', 'Comic Mono Nerd Font'"
 }

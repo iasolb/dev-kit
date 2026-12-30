@@ -167,6 +167,27 @@ def test_matching_pair_prints_nothing(loader: str, tmp_path: Path) -> None:
     assert result.stderr == ""
 
 
+@pytest.mark.parametrize("has_go", [True, False])
+def test_go_bin_is_on_path_once_and_only_with_go(tmp_path: Path, has_go: bool) -> None:
+    conf, example = _write_pair(tmp_path, "", "")
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    if has_go:
+        (fake_bin / "go").write_text("#!/bin/sh\n", encoding="utf-8")
+        (fake_bin / "go").chmod(0o755)
+    env = _clean_env(tmp_path, conf, example) | {"PATH": f"{fake_bin}:/usr/bin:/bin"}
+    result = subprocess.run(
+        ["sh", "-c", '. dotfiles/env.sh; . dotfiles/env.sh; echo "$PATH"'],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    added = result.stdout.strip().split(":").count(str(tmp_path / "go" / "bin"))
+    assert added == (1 if has_go else 0)
+
+
 @pytest.mark.parametrize("loader", LOADERS)
 def test_missing_config_file_warns_once_and_does_not_fail(
     loader: str, tmp_path: Path

@@ -101,3 +101,14 @@ _wb_main "$_wb_self"
 unset -f _wb_valid _wb_name_of _wb_has _wb_scan _wb_load _wb_main
 unset _wb_self _wb_conf _wb_dflt _wb_example _wb_found _wb_listed _wb_present \
     _wb_line _wb_name _wb_value
+
+# `go install` puts a finished script here, so it runs by name from anywhere.
+# Not in env.ps1: Go's Windows installer adds this folder to PATH itself.
+if command -v go >/dev/null 2>&1; then
+    _wb_gobin=${GOBIN:-${GOPATH:-$HOME/go}/bin}
+    case ":$PATH:" in
+        *":$_wb_gobin:"*) ;;
+        *) export PATH="$PATH:$_wb_gobin" ;;
+    esac
+    unset _wb_gobin
+fi

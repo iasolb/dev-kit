@@ -1,8 +1,8 @@
 {
   "name": "Purple Sketchbook",
   "font": {
-    "terminal": "Comic Mono",
-    "terminalPostScript": "ComicMono"
+    "terminal": "Comic Mono Nerd Font",
+    "terminalPostScript": "ComicMonoNF"
   },
   "terminal": {
     "background": "#1A1522",

@@ -1,4 +1,5 @@
--- Format on save. Python goes through ruff; there is deliberately no stylua
+-- Format on save. Python goes through ruff, Go through goimports and gofumpt
+-- (installed by lua/plugins/lsp.lua); there is deliberately no stylua
 -- entry, so nothing reformats Lua on write.
 
 ---@module 'lazy'
@@ -26,13 +27,16 @@ return {
         return nil
       else
         return {
-          timeout_ms = 500,
+          -- goimports searches every installed module for a missing import.
+          timeout_ms = vim.bo[bufnr].filetype == 'go' and 3000 or 500,
           lsp_format = 'fallback',
         }
       end
     end,
     formatters_by_ft = {
       python = { 'ruff_format' },
+      -- goimports adds and removes imports, then gofumpt formats.
+      go = { 'goimports', 'gofumpt' },
     },
   },
 }

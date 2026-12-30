@@ -6,7 +6,9 @@ lavender text, a purple cursor, on both machines and in the Claude app.
 | file | what it does |
 |---|---|
 | `palette.json` | THE palette and font names. Both terminal scripts read it. |
-| `fonts/comic-mono/` | Comic Mono (MIT), regular and bold |
+| `fonts/comic-mono-nerd/` | the font both scripts install: Comic Mono plus the Nerd Fonts icons nvim draws |
+| `fonts/comic-mono/` | plain Comic Mono (MIT), the source for the one above |
+| `fonts/build-nerd.py` | rebuilds it from a newer Nerd Fonts release |
 | `terminal-mac.sh` | Mac Terminal: installs the font, applies the palette to the default profile |
 | `terminal-windows.ps1` | Windows Terminal: same, plus WSL as the default profile and WSL2 as the default version |
 | `claude/` | the `comic-sans` plugin, the Claude desktop app's matching look |
@@ -21,6 +23,9 @@ dev-kit/theme/terminal-mac.sh
 ```powershell
 powershell -ExecutionPolicy Bypass -File <dev-kit>\theme\terminal-windows.ps1
 ```
+
+Icons in nvim showing as boxes means the terminal is still on plain Comic
+Mono: run the script again, then open a new window.
 
 The Claude plugin: shared Claude settings enable it on every machine; by hand,
 
