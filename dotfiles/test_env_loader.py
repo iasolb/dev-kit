@@ -175,9 +175,10 @@ def test_go_bin_is_on_path_once_and_only_with_go(tmp_path: Path, has_go: bool) -
     if has_go:
         (fake_bin / "go").write_text("#!/bin/sh\n", encoding="utf-8")
         (fake_bin / "go").chmod(0o755)
-    env = _clean_env(tmp_path, conf, example) | {"PATH": f"{fake_bin}:/usr/bin:/bin"}
+    # Only fake_bin: CI has a real go in /usr/bin. env.sh needs only builtins.
+    env = _clean_env(tmp_path, conf, example) | {"PATH": str(fake_bin)}
     result = subprocess.run(
-        ["sh", "-c", '. dotfiles/env.sh; . dotfiles/env.sh; echo "$PATH"'],
+        ["/bin/sh", "-c", '. dotfiles/env.sh; . dotfiles/env.sh; echo "$PATH"'],
         cwd=REPO,
         env=env,
         capture_output=True,
