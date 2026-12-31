@@ -1,5 +1,5 @@
 -- Syntax highlighting and indentation from real parsers.
--- python and sql are the two added to the stock parser list.
+-- python, sql and the four go ones are added to the stock parser list.
 
 ---@module 'lazy'
 ---@type LazySpec
@@ -10,7 +10,7 @@ return {
   branch = 'main',
   config = function()
     local parsers = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim',
-      'vimdoc', 'python', 'sql' }
+      'vimdoc', 'python', 'sql', 'go', 'gomod', 'gosum', 'gowork' }
     require('nvim-treesitter').install(parsers)
 
     ---@param buf integer

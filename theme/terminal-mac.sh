@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Mac Terminal: Comic Mono font and the Purple Sketchbook colors on the
+# Mac Terminal: Comic Mono (with icons) and the Purple Sketchbook colors on the
 # default profile. Font from theme/fonts, colors from theme/palette.json.
 # Undo: set the profile's font back in Terminal > Settings > Profiles.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 palette="$here/palette.json"
-cp "$here/fonts/comic-mono/"*.ttf "$HOME/Library/Fonts/"
+cp "$here/fonts/comic-mono-nerd/"*.ttf "$HOME/Library/Fonts/"
 
 # plutil reads JSON natively on macOS, so no extra tools.
 get() { plutil -extract "$1" raw -o - "$palette"; }

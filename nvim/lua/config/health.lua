@@ -1,7 +1,8 @@
 -- `:checkhealth config` asserts the external binaries this config needs.
 -- Every one of them fails silently otherwise: no ripgrep means the search
 -- keymaps return nothing, no make means telescope's fzf sorter degrades inside
--- a pcall, no node means Mason cannot install basedpyright.
+-- a pcall, no node means Mason cannot install basedpyright, no go means no Go
+-- language server or formatting.
 
 local check_version = function()
   local verstr = tostring(vim.version())
@@ -18,7 +19,7 @@ local check_version = function()
 end
 
 local check_external_reqs = function()
-  for _, exe in ipairs { 'git', 'make', 'unzip', 'rg', 'node' } do
+  for _, exe in ipairs { 'git', 'make', 'unzip', 'rg', 'node', 'go' } do
     local is_executable = vim.fn.executable(exe) == 1
     if is_executable then
       vim.health.ok(string.format("Found executable: '%s'", exe))

@@ -1,9 +1,9 @@
 -- Language servers, installed and kept up to date by Mason.
 --
 -- This is a Python-first setup: basedpyright for types, ruff for lint and
--- format, sqls for SQL, lua_ls for this config itself. The `on_attach` that
--- turns off ruff's hoverProvider is deliberate, it stops ruff and basedpyright
--- fighting over hover.
+-- format, sqls for SQL, gopls for Go, lua_ls for this config itself. The
+-- `on_attach` that turns off ruff's hoverProvider is deliberate, it stops ruff
+-- and basedpyright fighting over hover.
 
 ---@module 'lazy'
 ---@type LazySpec
@@ -120,6 +120,24 @@ return {
     vim.list_extend(ensure_installed, {
       'markdownlint',
     })
+
+    -- Mason builds all three Go tools with `go install`, so a machine without
+    -- the toolchain skips them instead of failing on every start.
+    if vim.fn.executable 'go' == 1 then
+      servers.gopls = {
+        settings = {
+          gopls = {
+            gofumpt = true,
+            -- The extra lint checks. golangci-lint is left out: it wants a
+            -- go.mod, and most of these are single-file scripts.
+            staticcheck = true,
+            -- What <leader>th shows.
+            hints = { assignVariableTypes = true, parameterNames = true, constantValues = true },
+          },
+        },
+      }
+      vim.list_extend(ensure_installed, { 'gopls', 'goimports', 'gofumpt' })
+    end
 
     require('mason-tool-installer').setup { ensure_installed = ensure_installed }
 

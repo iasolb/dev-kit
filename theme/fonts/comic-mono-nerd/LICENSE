@@ -1,0 +1,10 @@
+Comic Mono Nerd Font is Comic Mono with the icon glyphs from Nerd Fonts
+v3.4.0 added by ../build-nerd.py. The letters are unchanged.
+
+Letters: Comic Mono, MIT License, Copyright (c) 2018 Shannon Miwa and
+Copyright (c) 2019 dtinth. The full text is in ../comic-mono/LICENSE.
+
+Icons: collected by Nerd Fonts (https://github.com/ryanoasis/nerd-fonts, MIT
+License, Copyright (c) 2014 Ryan L McIntyre). Each icon set keeps its own
+license; Nerd Fonts lists them all in its license-audit.md:
+https://github.com/ryanoasis/nerd-fonts/blob/master/license-audit.md

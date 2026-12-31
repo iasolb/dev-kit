@@ -27,13 +27,16 @@ if (-not $SkipSystem) {
     $fontDir = Join-Path $env:LOCALAPPDATA 'Microsoft\Windows\Fonts'
     New-Item -ItemType Directory -Force -Path $fontDir | Out-Null
     $reg = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts'
-    $fonts = @{ 'ComicMono.ttf' = 'Comic Mono (TrueType)'; 'ComicMono-Bold.ttf' = 'Comic Mono Bold (TrueType)' }
+    $fonts = @{
+        'ComicMonoNerdFont-Regular.ttf' = "$fontFace (TrueType)"
+        'ComicMonoNerdFont-Bold.ttf'    = "$fontFace Bold (TrueType)"
+    }
     foreach ($file in $fonts.Keys) {
         $dest = Join-Path $fontDir $file
-        Copy-Item -Force (Join-Path $PSScriptRoot "fonts\comic-mono\$file") $dest
+        Copy-Item -Force (Join-Path $PSScriptRoot "fonts\comic-mono-nerd\$file") $dest
         New-ItemProperty -Path $reg -Name $fonts[$file] -Value $dest -PropertyType String -Force | Out-Null
     }
-    Write-Host 'Comic Mono installed for this user.'
+    Write-Host "$fontFace installed for this user."
 }
 
 # 2. Find Windows Terminal's settings (Store, Preview, or unpackaged install).

@@ -61,7 +61,8 @@ profile to export them as environment variables:
 The loader exports only the names listed in `dotfiles/env.example`, prints one
 warning line per mismatch, and never runs a value. Secrets are not exported:
 `NAME_REF=keychain:<item>` lines are resolved on demand by a separate tool, so
-they never sit in every shell's environment.
+they never sit in every shell's environment. `env.sh` also puts `~/go/bin` on
+PATH when Go is installed, so a script you `go install` runs by name.
 
 ## Linting a repo
 
