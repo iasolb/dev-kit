@@ -1,0 +1,39 @@
+# The fireplace in a plain bash terminal, no tmux needed: for WSL on the PC.
+# Copy into ~/.bashrc and point FIREPLACE at this checkout. Needs bash 4.4+
+# and a C compiler (sudo apt install build-essential).
+#
+# Same behavior as zshrc.example. Bash's own TMOUT closes the shell instead of
+# calling a hook, so a background timer signals the shell, which then checks
+# when the terminal last read a key. Linux rounds that time to 8 seconds, so
+# the fire can light a little early.
+if [[ $- == *i* && -z $TMUX ]]; then
+  FIREPLACE=~/dev/dev-kit/tmux/fireplace
+  FIREPLACE_IDLE=60
+
+  fire_disarm() {
+    [[ $fire_timer ]] && kill -- "-$fire_timer" 2>/dev/null
+    fire_timer=
+  }
+
+  fire_arm() { # SECONDS
+    fire_disarm
+    { (sleep "$1"; kill -ALRM $$) </dev/null >/dev/null 2>&1 & } 2>/dev/null
+    fire_timer=$!
+    disown "$fire_timer"
+  }
+
+  fire_check() {
+    local idle=$(($(date +%s) - $(stat -Lc %X /dev/stdin)))
+    if ((idle >= FIREPLACE_IDLE)); then
+      "$FIREPLACE"
+      idle=0
+    fi
+    fire_arm $((FIREPLACE_IDLE - idle))
+  }
+
+  # ALRM, because bash holds most other trapped signals until Enter.
+  trap fire_check ALRM
+  # Count only while the prompt waits: PS0 runs as a command starts.
+  PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND$'\n'}fire_arm $FIREPLACE_IDLE"
+  PS0='$(fire_disarm)'$PS0
+fi

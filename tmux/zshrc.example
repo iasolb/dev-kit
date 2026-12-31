@@ -1,0 +1,14 @@
+# The fireplace in a plain zsh terminal, no tmux needed.
+# Copy into ~/.zshrc and point FIREPLACE at this checkout.
+#
+# After 60 seconds with no keys at the prompt the fire lights; any key puts
+# it out and a half-typed command is still there. A running command is never
+# interrupted. Inside tmux, tmux.conf does this instead.
+if [[ -z $TMUX ]]; then
+  FIREPLACE=~/dev/dev-kit/tmux/fireplace
+  TMOUT=60
+  TRAPALRM() {
+    $FIREPLACE
+    zle && zle reset-prompt
+  }
+fi
